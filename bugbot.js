@@ -75,12 +75,25 @@
     turntable:[1,1,10,-5,1,0,0], shake:[.58,.58,0,0,.92,18,0], focused:[.72,.72,0,-1,1.08,0,-1]
   };
   const ARRIVAL = ['happy','excited','laughing','humming','bouncing','spawning','showcase'];
-  const IDLE = ['idle','listening','thinking','humming','curious','playful','proud','approving','shy','confused','waiting','searching','sad','drowsy','orbit','radar','turntable','showcase','alerting'];
+  const IDLE = ['idle','listening','thinking','streaming','searching','radar','reading','working','coding','computing','controlling','curious','playful','proud','approving','shy','confused','waiting','orbit','humming','dictating','writing','alerting','sad','drowsy','turntable','showcase'];
   const BORED = ['sad','drowsy','bored','scared','angry','failed','sleeping','powering-down'];
   const TEASE = ['curious','playful','shy','suspicious','alerting'];
   let holdingUntil = 0, scene = 'arrival', lastInteraction = performance.now();
   function markInteraction() { lastInteraction = performance.now(); }
-  function applyExpression(n) { const e = EXPR[n] || EXPR.idle; openL.set(e[0]); openR.set(e[1]); gazeX.set(e[2]); gazeY.set(e[3]); pupilScale.set(e[4]); tilt.set(e[5]); shiftY.set(e[6]); }
+  /* 表情装饰形态映射（逐帧学习 grokbot.yin.wiki 录屏） */
+  const FX_MAP = {
+    thinking:'dots', processing:'dots',
+    searching:'radar', radar:'radar', receiving:'radar', 'powering-down':'radar',
+    writing:'bang', alerting:'bang',
+    dictating:'wave', streaming:'wave', humming:'wave',
+    celebrate:'blank',
+    sending:'', orbit:'', loading:'', progress:'', bouncing:'', turntable:''
+  };
+  function applyExpression(n) {
+    const e = EXPR[n] || EXPR.idle;
+    openL.set(e[0]); openR.set(e[1]); gazeX.set(e[2]); gazeY.set(e[3]); pupilScale.set(e[4]); tilt.set(e[5]); shiftY.set(e[6]);
+    if (orbWrap) { const fxName = FX_MAP[n] || ''; if (fxName) orbWrap.dataset.fx = fxName; else delete orbWrap.dataset.fx; }
+  }
   applyExpression('happy');
   function playExpression(n, hold = 2600) { applyExpression(n); holdingUntil = performance.now() + hold; }
   function setMood(n) { if (orbWrap) orbWrap.dataset.mood = n; }
