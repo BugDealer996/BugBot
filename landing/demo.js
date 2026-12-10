@@ -474,5 +474,24 @@
   }
   window.__bugbotScene = playScene;
 
+  // 初始就给预览球一双眼睛，避免未点击场景时出现空白球
+  (function initLabEyes(){
+    const GE=window.GROK_EYES;
+    if(!GE) return;
+    const baked=GE.get('idle');
+    if(!baked) return;
+    const l=$('#lab-eye-l'), r=$('#lab-eye-r');
+    const cl=$('#lab-clip-l-p'), cr=$('#lab-clip-r-p');
+    if(l) l.setAttribute('d',baked.l);
+    if(r) r.setAttribute('d',baked.r);
+    if(cl) cl.setAttribute('d',baked.l);
+    if(cr) cr.setAttribute('d',baked.r);
+    const pl=baked.pupils&&baked.pupils[0], pr=baked.pupils&&baked.pupils[1];
+    const visible=GE.hasPupil('idle');
+    const lp=$('#lab-pupil-l'), rp=$('#lab-pupil-r');
+    if(lp){ if(pl){lp.setAttribute('x',pl.x);lp.setAttribute('y',pl.y);lp.setAttribute('width',pl.w);lp.setAttribute('height',pl.h);} lp.style.opacity=visible?'1':'0'; }
+    if(rp){ if(pr){rp.setAttribute('x',pr.x);rp.setAttribute('y',pr.y);rp.setAttribute('width',pr.w);rp.setAttribute('height',pr.h);} rp.style.opacity=visible?'1':'0'; }
+  })();
+
   window.__bugbotDemo = { showMenu, hideMenu, openModal, closeModal };
 })();
