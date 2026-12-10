@@ -180,23 +180,37 @@ footer p { font-size: 12px; color: #a3adbd; }
 /* ============================================================
    可交互功能体验：点击机器人弹出菜单 + 功能面板
    ============================================================ */
-.demo-menu { position: fixed; z-index: 10000; width: 328px; max-width: calc(100vw - 32px); background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 70px rgba(27,34,48,.18); padding: 14px; opacity: 0; transform: translateY(8px) scale(.97); pointer-events: none; transition: opacity .18s ease, transform .18s cubic-bezier(.2,.8,.3,1); transform-origin: top center; }
+.demo-menu { position: fixed; z-index: 10000; width: 348px; max-width: calc(100vw - 32px); background: linear-gradient(160deg, #fff 0%, #fbfcfe 100%); border: 1px solid #e3e9f2; border-radius: 22px; box-shadow: 0 2px 8px rgba(27,34,48,.05), 0 26px 68px rgba(27,34,48,.17), inset 0 1px 0 #fff; padding: 13px; opacity: 0; transform: translateY(8px) scale(.97); pointer-events: none; transition: opacity .18s ease, transform .18s cubic-bezier(.2,.8,.3,1); transform-origin: top center; }
 .demo-menu.is-open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
-.demo-menu__head { padding: 6px 8px 12px; }
-.demo-menu__head strong { display: block; font-size: 15px; color: var(--ink); }
-.demo-menu__head span { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
-.demo-menu__grid { display: grid; gap: 3px; }
-.demo-menu__item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 12px; padding: 9px 10px; cursor: pointer; transition: background .14s ease, transform .14s ease; }
-.demo-menu__item:hover { background: #f5f7fb; transform: translateX(3px); }
-.demo-menu__item.is-accent { background: #1b2230; color: #fff; margin-top: 4px; }
-.demo-menu__item.is-accent:hover { background: #2b3444; }
-.demo-menu__ico { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 9px; background: #eef2f9; font-size: 15px; color: #5b6cff; }
-.demo-menu__item.is-accent .demo-menu__ico { background: rgba(255,255,255,.14); color: #fff; }
-.demo-menu__txt { display: flex; flex-direction: column; gap: 2px; }
-.demo-menu__txt b { font-size: 13px; font-weight: 600; }
-.demo-menu__txt small { font-size: 11px; color: var(--muted); }
-.demo-menu__item.is-accent .demo-menu__txt small { color: rgba(255,255,255,.7); }
-.demo-menu__foot { text-align: center; font-size: 10px; color: #b3bccb; padding-top: 10px; }
+/* 指向机器人的小尖角 */
+.demo-menu::after { content: ''; position: absolute; width: 12px; height: 12px; background: #fff; transform: rotate(45deg); }
+.demo-menu[data-arrow="up"]::after { top: -7px; left: var(--ax, 50%); margin-left: -6px; border-left: 1px solid #e3e9f2; border-top: 1px solid #e3e9f2; }
+.demo-menu[data-arrow="down"]::after { bottom: -7px; left: var(--ax, 50%); margin-left: -6px; border-right: 1px solid #e3e9f2; border-bottom: 1px solid #e3e9f2; transform: translateY(6px) rotate(45deg); }
+.demo-menu[data-arrow="right"]::after { left: -7px; top: var(--ax, 50%); margin-top: -6px; border-left: 1px solid #e3e9f2; border-bottom: 1px solid #e3e9f2; }
+.demo-menu[data-arrow="left"]::after { right: -7px; top: var(--ax, 50%); margin-top: -6px; border-right: 1px solid #e3e9f2; border-top: 1px solid #e3e9f2; }
+.demo-menu__top { display: flex; align-items: center; gap: 10px; padding: 4px 4px 13px; border-bottom: 1px solid #eef1f6; margin-bottom: 11px; }
+.demo-menu__avatar { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 11px; background: linear-gradient(145deg, #fff, #eef2f8); border: 1px solid #e2e8f2; box-shadow: 0 3px 8px rgba(28,34,47,.08), inset 0 1px 1px #fff; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.demo-menu__avatar i { width: 5px; height: 9px; border-radius: 4px; background: #1b2230; }
+.demo-menu__ttl { flex: 1; min-width: 0; }
+.demo-menu__ttl strong { display: block; font-size: 14px; color: var(--ink); letter-spacing: -.2px; }
+.demo-menu__ttl span { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-menu__x { width: 24px; height: 24px; flex: 0 0 24px; border: 0; border-radius: 50%; background: #f1f4f9; color: #9aa5b6; font-size: 16px; line-height: 1; cursor: pointer; transition: background .14s, color .14s; }
+.demo-menu__x:hover { background: #e6ebf4; color: var(--ink); }
+.demo-menu__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.demo-menu__item { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-height: 84px; text-align: left; border: 1px solid #e9edf4; background: #fff; border-radius: 14px; padding: 10px; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease; }
+.demo-menu__item:hover { transform: translateY(-3px); border-color: var(--tint); background: var(--wash); box-shadow: 0 10px 22px rgba(27,34,48,.09); }
+.demo-menu__ico { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--wash); color: var(--tint); }
+.demo-menu__ico svg { width: 17px; height: 17px; }
+.demo-menu__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.demo-menu__txt b { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.demo-menu__txt small { font-size: 10px; line-height: 1.35; color: var(--muted); }
+.demo-menu__cta { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 10px; padding: 11px 14px; border: 0; border-radius: 13px; background: #1b2230; color: #fff; cursor: pointer; font-size: 12.5px; font-weight: 700; box-shadow: 0 8px 20px rgba(27,34,48,.18); transition: transform .16s ease, background .16s ease, box-shadow .16s ease; }
+.demo-menu__cta svg { width: 17px; height: 17px; }
+.demo-menu__cta span { flex: 1; text-align: left; }
+.demo-menu__cta b { font-size: 16px; font-weight: 500; transition: transform .16s ease; }
+.demo-menu__cta:hover { background: #2b3444; transform: translateY(-2px); box-shadow: 0 12px 26px rgba(27,34,48,.24); }
+.demo-menu__cta:hover b { transform: translateX(3px); }
+.demo-menu__foot { text-align: center; font-size: 9.5px; color: #b3bccb; padding-top: 10px; }
 
 .demo-modal { position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .demo-modal.is-open { opacity: 1; pointer-events: auto; }
