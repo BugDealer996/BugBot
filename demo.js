@@ -304,10 +304,24 @@
   /* ---------- 彩带：只在下载时触发 ---------- */
   function triggerDownload(){ if(fx().confetti) fx().confetti(null,null,140); }
 
-  /* ---------- 绑定：点击 BugBot 弹菜单 + 下载按钮彩带 ---------- */
+  /* ---------- 绑定：点击 BugBot 弹出/收起菜单 + 下载按钮彩带 ---------- */
   function bind(){
     const orb=$('#orbWrap');
-    if(orb){ orb.addEventListener('click',(e)=>{ setTimeout(()=>showMenu(),120); }); }
+    if(orb){
+      orb.addEventListener('click',()=>{
+        setTimeout(()=>{
+          const m=$('#demo-menu');
+          // 再点一次 BugBot：开着的收起，关着的展开
+          if(m && m.classList.contains('is-open')) hideMenu();
+          else showMenu();
+        },120);
+      });
+    }
+    // 点击页面任意空白处收起菜单（菜单内部、机器人、弹窗除外）
+    document.addEventListener('click',(e)=>{
+      if(e.target.closest('#demo-menu') || e.target.closest('#orbWrap') || e.target.closest('#demo-modal')) return;
+      hideMenu();
+    });
     $$('a[href*="releases"]').forEach(a=>a.addEventListener('click',triggerDownload));
     // 语言切换时重绘已打开的菜单/面板标题
     const origToggle=window.__bugbotI18n && window.__bugbotI18n.toggle;
