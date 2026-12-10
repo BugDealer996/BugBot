@@ -75,9 +75,29 @@
     turntable:[1,1,10,-5,1,0,0], shake:[.58,.58,0,0,.92,18,0], focused:[.72,.72,0,-1,1.08,0,-1]
   };
   const ARRIVAL = ['happy','excited','laughing','humming','bouncing','spawning','showcase'];
-  const IDLE = ['idle','listening','thinking','streaming','searching','radar','reading','working','coding','computing','controlling','curious','playful','proud','approving','shy','confused','waiting','orbit','humming','dictating','writing','alerting','sad','drowsy','turntable','showcase'];
+  /* 闲时池：只放中性/自然的表情。工作态（thinking/searching/writing/streaming 等）
+     与带装饰形态的表情一律不放进来——它们只在明确场景由 emote() 触发。 */
+  const IDLE = ['idle','listening','curious','playful','proud','approving','shy',
+                'confused','waiting','humming','orbit','turntable','showcase'];
   const BORED = ['sad','drowsy','bored','scared','angry','failed','sleeping','powering-down'];
   const TEASE = ['curious','playful','shy','suspicious','alerting'];
+  /* 场景 → 表情映射：特定场景才出特定表情，不做随机混用 */
+  const SCENE_EXPR = {
+    thinking:   'thinking',      // 输入/分析中 → 三个灰点
+    searching:  'searching',     // 扫码/查找中 → 同心圆
+    writing:    'writing',       // 导出/整理中 → 感叹号
+    dictating:  'dictating',     // 语音/流式输出中 → 波浪线
+    reading:    'reading',       // 阅读中
+    working:    'working',       // 处理任务中
+    sending:    'sending',       // 发送中
+    receiving:  'receiving',     // 接收中
+    success:    'celebrate',     // 成功/下载 → 黑球庆祝
+    surprise:   'surprised',     // 触发拦截/惊讶
+    blocked:    'blocked',       // 被拦截
+    happy:      'happy',
+    focused:    'focused',
+    idle:       'idle'
+  };
   let holdingUntil = 0, scene = 'arrival', lastInteraction = performance.now();
   function markInteraction() { lastInteraction = performance.now(); }
   /* 表情装饰形态映射（逐帧学习 grokbot.yin.wiki 录屏） */
@@ -402,5 +422,18 @@
   }
   requestAnimationFrame(frame);
 
-  window.__bugbotFx = { celebrate, confetti: confettiBurst, expression: playExpression, expressionCount: Object.keys(EXPR).length };
+  /* 场景化表情：按语义名触发表情，保证"什么场景出什么表情" */
+  function emote(sceneName, hold) {
+    const name = SCENE_EXPR[sceneName] || (EXPR[sceneName] ? sceneName : null);
+    if (!name) return false;
+    const h = Number.isFinite(hold) ? hold : (name === 'celebrate' ? CELEBRATE_MS + 400 : 2600);
+    if (name === 'celebrate') { celebrate(); return true; }
+    if (name === 'surprised' || name === 'blocked') setMood('happy');
+    playExpression(name, h);
+    return true;
+  }
+  window.__bugbotFx = {
+    celebrate, confetti: confettiBurst, expression: playExpression,
+    emote, scenes: Object.keys(SCENE_EXPR), expressionCount: Object.keys(EXPR).length
+  };
 })();
