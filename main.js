@@ -11,6 +11,8 @@ const XmlSerializer = require('./src/xml/xml-serializer');
 
 const LANG = detectLang(app.getLocale());
 const T = DICT[LANG];
+const MENU_W = 212;
+const MENU_H = 288; // 四项功能 + White / Black 换色行
 
 /* ---------------- 本地持久化 ---------------- */
 const DATA_DIR = app.getPath('userData');
@@ -24,6 +26,7 @@ let data = {
   events: [],
   language: LANG,
   theme: 'auto',           // 图标主题：'auto'(跟随系统) | 'dark'(黑色) | 'light'(白色)
+  ballColor: 'light',      // 桌宠球色：'light'(白球) | 'dark'(纯黑圆)
   platform: process.platform,
   petPos: null
 };
@@ -33,6 +36,7 @@ try {
     data = Object.assign(data, parsed);
     data.api = Object.assign({ baseUrl: '', key: '', model: '' }, parsed.api || {});
   }
+  data.ballColor = data.ballColor === 'dark' ? 'dark' : 'light';
 } catch (_) { /* 损坏则用默认值 */ }
 
 function persist() {
@@ -122,6 +126,9 @@ function createPet() {
     fullscreenable: false
   }));
   loadPage(w, 'pet/pet.html');
+  w.webContents.on('did-finish-load', () => {
+    if (!w.isDestroyed()) w.webContents.send('pet:ball-color', { dark: data.ballColor === 'dark' });
+  });
   w.setIgnoreMouseEvents(false);
   try { w.setAlwaysOnTop(true, 'floating'); } catch (_) {}
 
@@ -141,7 +148,7 @@ function createPet() {
 }
 
 function createMenu() {
-  const w = new BrowserWindow(baseOpts(212, 214, {
+  const w = new BrowserWindow(baseOpts(MENU_W, MENU_H, {
     transparent: true,
     frame: false,
     resizable: false,
@@ -150,6 +157,9 @@ function createMenu() {
     hasShadow: false
   }));
   loadPage(w, 'menu/menu.html');
+  w.webContents.on('did-finish-load', () => {
+    if (!w.isDestroyed()) w.webContents.send('menu:ball-color', { dark: data.ballColor === 'dark' });
+  });
   w.setIgnoreMouseEvents(false);
   w.on('blur', () => w.hide());
   w.on('closed', () => { delete wins.menu; });
@@ -165,8 +175,8 @@ function showMenuNearPet() {
     const display = screen.getDisplayNearestPoint({ x: px, y: py }).workArea;
     let x = px + 168 + 6;
     let y = py;
-    if (x + 212 > display.x + display.width) x = px - 212 - 6;
-    if (y + 214 > display.y + display.height) y = display.y + display.height - 214;
+    if (x + MENU_W > display.x + display.width) x = px - MENU_W - 6;
+    if (y + MENU_H > display.y + display.height) y = display.y + display.height - MENU_H;
     menu.setPosition(Math.max(display.x, x), Math.max(display.y, y));
   }
   menu.show();
@@ -416,6 +426,18 @@ function registerIpc() {
   ipcMain.handle('menu:api', () => { if (wins.menu) wins.menu.hide(); events.record('open_api'); showApi(); });
   ipcMain.handle('menu:feed', () => { if (wins.menu) wins.menu.hide(); events.record('open_transfer'); showFeed(); });
   ipcMain.handle('menu:xml', () => { if (wins.menu) wins.menu.hide(); events.record('open_xml'); showXml(); });
+  ipcMain.handle('menu:ball-color', (e, payload) => {
+    const dark = (payload && typeof payload === 'object') ? !!payload.dark : !!payload;
+    const color = dark ? 'dark' : 'light';
+    if (data.ballColor !== color) {
+      data.ballColor = color;
+      persist();
+      events.record('ball_color', { color });
+    }
+    if (wins.pet && !wins.pet.isDestroyed()) wins.pet.webContents.send('pet:ball-color', { dark });
+    if (wins.menu && !wins.menu.isDestroyed()) wins.menu.webContents.send('menu:ball-color', { dark });
+    return { ok: true, color };
+  });
   ipcMain.handle('menu:quit', () => { events.record('quit'); app.quit(); });
 
   ipcMain.handle('win:close', (e) => {
@@ -427,7 +449,7 @@ function registerIpc() {
     if (bw) bw.minimize();
   });
 
-  ipcMain.handle('settings:get', () => ({ api: data.api, lang: LANG }));
+  ipcMain.handle('settings:get', () => ({ api: data.api, lang: LANG, ballColor: data.ballColor }));
   ipcMain.handle('settings:save', (e, apiCfg) => {
     data.api = Object.assign({}, data.api, apiCfg || {});
     persist();
