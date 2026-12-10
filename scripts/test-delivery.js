@@ -284,6 +284,41 @@ async function blackBox(browser, base, errors) {
     await page.evaluate(() => window.__bugbotDemo.closeModal());
   });
 
+  await check('黑盒', '章节编号连续唯一（01→04，无重复 02）', async () => {
+    const nums = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('main .eyebrow')).map((e) => e.textContent.trim().split(' ')[0])
+    );
+    assert.deepEqual(nums, ['01', '02', '03', '04'], '章节编号应连续且唯一：' + nums.join(','));
+  });
+
+  await check('黑盒', '玩法按钮显式可点，点击必有反馈（含惊喜盲盒）', async () => {
+    const v0 = await page.evaluate(() => ({
+      bar: !!document.querySelector('#playbar'),
+      btns: document.querySelectorAll('#playbar button[data-act]').length,
+      pointer: getComputedStyle(document.querySelector('#playbar')).pointerEvents
+    }));
+    assert.equal(v0.bar, true, '应存在玩法按钮条');
+    assert.equal(v0.btns, 4, '应有四个玩法按钮');
+    assert.equal(v0.pointer, 'auto', '玩法按钮必须可点击，不能被舞台样式挡住');
+
+    await page.evaluate(() => document.querySelector('#playbar button[data-act="poke"]').click());
+    await sleep(80);
+    const v1 = await page.evaluate(() => {
+      const t = document.querySelector('.bugbot-toast');
+      return { eye: document.querySelector('#orbWrap').dataset.eyeart, toast: t ? t.textContent : '' };
+    });
+    assert.ok(v1.eye && v1.eye.startsWith('grok-'), '戳一下应保留认证眼形');
+    assert.ok(v1.toast.length > 0, '戳一下应给出轻提示');
+
+    await page.evaluate(() => document.querySelector('#playbar button[data-act="surprise"]').click());
+    await sleep(80);
+    const v2 = await page.evaluate(() => {
+      const t = document.querySelector('.bugbot-toast');
+      return t ? t.textContent : '';
+    });
+    assert.ok(v2.includes('惊喜') || v2.includes('Surprise'), '盲盒应有惊喜提示：' + v2);
+  });
+
   await check('黑盒', '浏览器运行期间无 JS 错误', () => {
     assert.deepEqual(errors, [], '控制台错误：' + errors.join(' | '));
   });
@@ -430,7 +465,7 @@ async function performanceTests(browser, base, errors) {
   await check('性能', '静态资源总体积合理', () => {
     let total = 0;
     for (const f of ['landing/index.html','landing/styles.css','landing/app.js','landing/demo.js',
-                     'landing/bugbot.js','landing/bugbot-core.js','landing/grok-eyes.js','landing/spark.js','landing/qrcode.js']) {
+                     'landing/bugbot.js','landing/bugbot-core.js','landing/grok-eyes.js','landing/spark.js','landing/qrcode.js','landing/wow.js']) {
       total += fs.statSync(path.join(ROOT, f)).size;
     }
     assert.ok(total < 2 * 1024 * 1024, '资源体积过大');
