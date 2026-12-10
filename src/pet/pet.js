@@ -218,19 +218,29 @@
   const READING_POOL = ['reading', 'working', 'coding', 'running', 'computing', 'controlling',
                         'streaming', 'progress', 'loading', 'dictating', 'sending',
                         'receiving', 'uploading', 'writing', 'notifying'];
-  const IDLE_POOL = ['idle', 'listening', 'thinking', 'humming', 'curious',
-                     'playful', 'proud', 'approving', 'shy', 'confused',
-                     'waiting', 'searching', 'sad', 'drowsy', 'orbit', 'radar',
-                     'turntable', 'showcase', 'alerting'];
+  const IDLE_POOL = ['idle', 'listening', 'thinking', 'streaming', 'searching',
+                     'radar', 'reading', 'working', 'coding', 'computing', 'curious',
+                     'playful', 'proud', 'approving', 'shy', 'confused', 'waiting',
+                     'orbit', 'humming', 'dictating', 'writing', 'alerting', 'sad',
+                     'drowsy', 'turntable', 'showcase'];
   const BORED_POOL = ['sad', 'drowsy', 'bored', 'scared', 'angry', 'failed', 'sleeping', 'powering-down'];
   const TEASE_POOL = ['curious', 'playful', 'shy', 'suspicious', 'alerting'];
   let holdingUntil = 0, scene = 'arrival';
 
+  /* 表情装饰形态映射（逐帧学习 grokbot.yin.wiki 录屏） */
+  const FX_MAP = {
+    thinking:'dots', processing:'dots',
+    searching:'radar', radar:'radar', receiving:'radar', 'powering-down':'radar',
+    writing:'bang', alerting:'bang',
+    dictating:'wave', streaming:'wave', humming:'wave',
+    celebrate:'blank'
+  };
   function applyExpression(name) {
     const e = EXPR[name] || EXPR.idle;
     openL.set(e[0]); openR.set(e[1]);
     gazeX.set(e[2]); gazeY.set(e[3]);
     pupilScale.set(e[4]); tilt.set(e[5]); eyeShiftY.set(e[6]);
+    if (orbWrap) { const fxName = FX_MAP[name] || ''; if (fxName) orbWrap.dataset.fx = fxName; else delete orbWrap.dataset.fx; }
   }
   applyExpression('happy');
 
