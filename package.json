@@ -7,6 +7,11 @@
   "license": "MIT",
   "scripts": {
     "sync:core": "node scripts/sync-core.js",
+    "test": "node scripts/test-all.js",
+    "test:unit": "node scripts/test-refactor.js unit",
+    "test:integration": "node scripts/test-refactor.js integration",
+    "test:regression": "node scripts/test-refactor.js regression",
+    "test:delivery": "node scripts/test-delivery.js",
     "prestart": "npm run sync:core",
     "start": "electron .",
     "prepack:mac": "npm run sync:core",
