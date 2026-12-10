@@ -90,6 +90,8 @@
   const T = () => I18N[lang()];
   const say = (s) => { if (typeof window.__bugbotSay === 'function') window.__bugbotSay(s); };
   const fx = () => window.__bugbotFx || {};
+  /* 场景化表情：优先用 emote(scene)，老引擎回退到 expression */
+  const scene = (name, hold) => { const f=fx(); if(f.emote) return f.emote(name, hold); const map={thinking:'thinking',searching:'searching',writing:'writing',success:'celebrate',surprise:'surprised',blocked:'blocked',happy:'happy'}; if(f.expression&&map[name]) f.expression(map[name],hold); };
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -175,12 +177,15 @@
   }
   function hideMenu(){ const m=$('#demo-menu'); if(m)m.classList.remove('is-open'); }
 
+  /* 进入各功能区时的默认场景表情（表情面板除外，交给用户自由选） */
+  const ENTER_SCENE = { chat:'reading', clean:'thinking', dup:'thinking', qr:'searching', xml:'writing' };
   function openModal(id){
     ensureDom();
     const modal=$('#demo-modal'), body=$('.demo-modal__body',modal);
     const views={ chat:viewChat, clean:viewClean, dup:viewDup, qr:viewQr, xml:viewXml, face:viewFace };
     body.innerHTML=(views[id]||viewChat)();
     modal.classList.add('is-open'); modal.setAttribute('aria-hidden','false');
+    if(ENTER_SCENE[id]) scene(ENTER_SCENE[id], 2200);
     const init={ chat:initChat, clean:initClean, dup:initDup, qr:initQr, xml:initXml, face:initFace }[id];
     if(init)init(body);
   }
@@ -197,12 +202,13 @@
     form.addEventListener('submit',(e)=>{
       e.preventDefault(); const v=(inp.value||'').trim(); if(!v)return; inp.value='';
       const m=document.createElement('div'); m.className='demo-msg you'; m.textContent=v; log.appendChild(m);
-      if(fx().expression) fx().expression('thinking',700);
+      scene('thinking', 1200);                       // 收到消息 → 先思考
       const thinking=document.createElement('div'); thinking.className='demo-msg bot thinking'; thinking.textContent='…'; log.appendChild(thinking);
       setTimeout(()=>{
         thinking.classList.remove('thinking');
         thinking.textContent=t.chatEcho[Math.floor(Math.random()*t.chatEcho.length)];
         log.scrollTop=log.scrollHeight;
+        scene('happy', 1800);                        // 回复完成 → 开心
         if(typeof window.__bugbotSay==='function') say(v.slice(0,24));
       }, 520+Math.random()*380);
       log.scrollTop=log.scrollHeight;
@@ -222,7 +228,8 @@
         const r=cleanText(inp.value);
         bef.textContent=inp.value||'—'; aft.textContent=r.text||'—';
         stat.textContent=inp.value?t.cleanSaved.replace('{n}',r.saved).replace('{p}',r.percent):'';
-        if(fx().expression && inp.value) fx().expression('thinking',600);
+        if(inp.value) scene('writing', 900);          // 整理文字中 → 感叹号
+        else scene('idle', 800);                      // 清空 → 回到闲适
       },120);
     });
     inp.focus();
@@ -238,11 +245,12 @@
       const score=Math.round(similar(a.value,b.value)*100);
       if(score>=90){
         res.innerHTML='<div class="demo-dup__high">'+esc(t.dupHigh.replace('{n}',score))+'</div><div class="demo-dup__btns"><button class="demo-btn" id="demo-dup-yes">'+esc(t.dupGo)+'</button><button class="demo-btn ghost" id="demo-dup-no">'+esc(t.dupStop)+'</button></div>';
-        $('#demo-dup-yes',res).addEventListener('click',()=>{res.textContent=t.dupGoOn; if(fx().confetti)fx().confetti(null,null,60);});
-        $('#demo-dup-no',res).addEventListener('click',()=>{res.textContent=t.dupBlocked;});
-        if(fx().expression)fx().expression('surprised',1600);
+        $('#demo-dup-yes',res).addEventListener('click',()=>{res.textContent=t.dupGoOn; scene('success',1800); if(fx().confetti)fx().confetti(null,null,60);});
+        $('#demo-dup-no',res).addEventListener('click',()=>{res.textContent=t.dupBlocked; scene('happy',1400);});
+        scene('blocked', 2000);                     // 命中重复 → 拦截表情
       } else {
         res.innerHTML='<div class="demo-dup__low">'+esc(t.dupLow.replace('{n}',score))+'</div>';
+        scene('happy', 1400);                        // 不重复 → 放行，开心
       }
     });
   }
@@ -319,7 +327,7 @@
   }
 
   /* ---------- 彩带：只在下载时触发 ---------- */
-  function triggerDownload(){ if(fx().confetti) fx().confetti(null,null,140); }
+  function triggerDownload(){ scene('success'); if(fx().confetti) fx().confetti(null,null,140); }
 
   /* ---------- 绑定：点击 BugBot 弹出/收起菜单 + 下载按钮彩带 ---------- */
   function bind(){
