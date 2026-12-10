@@ -157,7 +157,7 @@
     if (reduced) return;
     setMood('celebrate'); playExpression('celebrate', CELEBRATE_MS + 400);
     celebrateFrom = performance.now(); orbWrap.dataset.spinning = 'true';
-    say('耶！开心！🎉'); confettiBurst();
+    say('耶！开心！🎉');
     setTimeout(() => { celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy'); }, CELEBRATE_MS);
   }
 
@@ -212,16 +212,10 @@
     fxc.globalAlpha = 1;
   }
 
-  /* ---------- 光标特效（惊喜） ---------- */
-  const ring = $('#cursorRing'), dot = $('#cursorDot');
-  const rx = new Spring(innerWidth/2,.13,.8), ry = new Spring(innerWidth/2,.13,.8);
-  const dxp = new Spring(innerWidth/2,.22,.72), dyp = new Spring(innerHeight/2,.22,.72);
-  let pointer = { x: innerWidth/2, y: innerHeight/2, t: 0 }, lastPointer = { x: pointer.x, y: pointer.y, t: performance.now() };
+  /* ---------- 鼠标跟随（眼神 / 头晕彩蛋 / 光照） ---------- */
+  let lastPointer = { x: innerWidth/2, y: innerHeight/2, t: performance.now() };
 
   window.addEventListener('pointermove', (e) => {
-    pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
-    rx.set(e.clientX); ry.set(e.clientY); dxp.set(e.clientX); dyp.set(e.clientY);
-    document.body.classList.add('cursor-ready');
     // 眼神跟随（相对 orb 中心）
     if (orbWrap) {
       const r = orbWrap.getBoundingClientRect(), cx = r.left+r.width/2, cy = r.top+r.height/2;
@@ -276,7 +270,6 @@
     if (isLocked()) return;
     playExpression(r01()>.5?'excited':'proud', 2600); setMood('happy');
     say(speeches()[Math.floor(Math.random()*speeches().length)]);
-    confettiBurst(null,null,24);
   });
 
   /* 拖拽（视觉位移，带弹性） */
@@ -333,7 +326,6 @@
         featsSeen = true;
         setMood('happy'); playExpression('surprised', 1600);
         say('哇，这么多本领！');
-        confettiBurst(innerWidth*0.5, innerHeight*0.3, 60);
       }
     }
   }, { passive: true });
@@ -356,15 +348,13 @@
     scene = 'arrival';
     playExpression('waking', 700);
     setTimeout(() => playExpression('excited', 1200), 720);
-    setTimeout(() => { confettiBurst(null, null, 90); say('嗨！我是 BugBot ~'); }, 300);
+    setTimeout(() => { say('嗨！我是 BugBot ~'); }, 300);
   }, 260);
 
   /* ---------- 主循环 ---------- */
   const t0 = performance.now();
   function frame(now) {
     const t = (now-t0)/1000;
-    // 光标
-    if (ring && dot) { dxp.step(); dyp.step(); ring.style.transform=`translate3d(${rx.step()}px,${ry.step()}px,0)`; dot.style.transform=`translate3d(${dxp.value}px,${dyp.value}px,0)`; }
     // orb
     const breathe = reduced?0:Math.sin(t*1.1)*5;
     let wobble=0, shakeX=0;
@@ -399,5 +389,5 @@
   }
   requestAnimationFrame(frame);
 
-  window.__bugbotFx = { celebrate, confetti: confettiBurst, expressionCount: Object.keys(EXPR).length };
+  window.__bugbotFx = { celebrate, confetti: confettiBurst, expression: playExpression, expressionCount: Object.keys(EXPR).length };
 })();
