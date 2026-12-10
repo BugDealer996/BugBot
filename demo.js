@@ -373,7 +373,7 @@
     });
     bindFeatureCards();
     // 真实下载按钮（DMG 直链）：点击时放彩带庆祝；源码链接不放
-    $$('a[href$=".dmg"][download]').forEach(a=>a.addEventListener('click',triggerDownload));
+    $$('a[href$=".dmg"]').forEach(a=>a.addEventListener('click',triggerDownload));
     // 语言切换时重绘已打开的菜单/面板标题
     const origToggle=window.__bugbotI18n && window.__bugbotI18n.toggle;
     document.getElementById('langBtn').addEventListener('click',()=>{
@@ -398,24 +398,26 @@
   /* ---------- 场景实验室：点场景卡 → 机器人变脸 + 预览球变脸 + 文案 ---------- */
   function playScene(s){
     const sceneEl=$('#labScene'), moodEl=$('#labMood'), descEl=$('#labDesc');
-    const bot=$('#labBot'), fxEl=$('#labFx');
+    const bot=$('#labBot');
     const i18n=window.__bugbotI18n||{};
     // 高亮当前卡
     $$('.lab-card').forEach(c=>c.classList.toggle('is-active',c.dataset.scene===s.id));
     if(sceneEl){ sceneEl.dataset.active='1'; sceneEl.textContent=(i18n.lang&&i18n.lang()==='en'?'Now · ':'现在 · ')+s.name; }
-    if(moodEl) moodEl.textContent=s.mood;
+    if(moodEl) moodEl.textContent=s.label || s.name; // 本地化情绪标签，不暴露英文进度名
     if(descEl){ descEl.dataset.active='1'; descEl.textContent=s.desc; }
-    // 主机器人：真实触发表情/装饰；庆祝场景走纯黑圆转圈（3秒后自动回到有表情状态）
-    if(s.id==='celebrate'){ if(fx().celebrate) fx().celebrate(); }
-    else scene(s.id, 3600);
-    // 预览小机器人：同步变脸（用 grok-player 烘焙的认证眼形）
+    // 主机器人：真实触发表情/装饰；庆祝走开心表情+彩带（球身与眼睛始终在）
+    if(s.id==='celebrate'){
+      if(fx().expression) fx().expression('happy', 3600);
+      if(fx().confetti) fx().confetti(null,null,120);
+      say((window.__bugbotLine&&window.__bugbotLine('celebrate'))||'');
+    } else scene(s.id, 3600);
+    // 预览小机器人：球身与认证眼形始终在，装饰以 SVG 叠加（grok 式）
     if(bot){
-      bot.dataset.mood=s.mood;
+      bot.dataset.mood=s.id==='celebrate' ? 'celebrate' : s.mood;
       bot.dataset.deco=s.deco||'';
-      bot.classList.toggle('is-dark',s.id==='celebrate');
-      bot.classList.toggle('is-blank',s.id==='celebrate');
       const GE=window.GROK_EYES;
-      const baked=GE&&GE.get(s.mood);
+      const previewExpr = s.id==='celebrate' ? 'happy' : s.mood; // 庆祝用开心眼形，不再是黑圆
+      const baked=GE&&GE.get(previewExpr);
       if(baked){
         const l=$('#lab-eye-l'), r=$('#lab-eye-r');
         const cl=$('#lab-clip-l-p'), cr=$('#lab-clip-r-p');
@@ -424,13 +426,12 @@
         if(cl) cl.setAttribute('d',baked.l);
         if(cr) cr.setAttribute('d',baked.r);
         const pl=baked.pupils&&baked.pupils[0], pr=baked.pupils&&baked.pupils[1];
-        const visible=GE.hasPupil(s.mood);
+        const visible=GE.hasPupil(previewExpr);
         const lp=$('#lab-pupil-l'), rp=$('#lab-pupil-r');
         if(lp){ if(pl){lp.setAttribute('x',pl.x);lp.setAttribute('y',pl.y);lp.setAttribute('width',pl.w);lp.setAttribute('height',pl.h);} lp.style.opacity=visible?'1':'0'; }
         if(rp){ if(pr){rp.setAttribute('x',pr.x);rp.setAttribute('y',pr.y);rp.setAttribute('width',pr.w);rp.setAttribute('height',pr.h);} rp.style.opacity=visible?'1':'0'; }
       }
     }
-    if(fxEl) fxEl.dataset.kind=s.deco||'';
   }
   window.__bugbotScene = playScene;
 
