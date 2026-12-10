@@ -266,9 +266,26 @@ footer p { font-size: 12px; color: #a3adbd; }
 .demo-xml__bar { margin-top: 10px; }
 .demo-xml__out { margin-top: 10px; background: #1b2230; color: #c7d3ea; border-radius: 10px; padding: 14px; font-size: 11px; line-height: 1.6; max-height: 220px; overflow: auto; font-family: ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
 
+/* 表情实时预览：弹窗内的小机器人，点按钮立刻变脸 */
+.demo-face__stage { display: flex; align-items: center; gap: 16px; background: #fafbfe; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin-bottom: 16px; }
+.demo-face__bot { position: relative; width: 60px; height: 60px; flex: 0 0 60px; border-radius: 50%; background: radial-gradient(circle at 32% 26%, #fff 0%, #f4f6fb 42%, #dfe5f0 74%, #c9d2e2 100%); box-shadow: 0 8px 18px rgba(71,89,140,.2), inset 0 2px 3px #fff; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.df-eye { width: 9px; height: 13px; border-radius: 50%; background: #171e2d; transition: all .2s cubic-bezier(.2,.8,.3,1); }
+.demo-face__bot[data-mood="thinking"] .df-eye { height: 4px; border-radius: 3px; }
+.demo-face__bot[data-mood="surprised"] .df-eye { width: 11px; height: 15px; }
+.demo-face__bot[data-mood="sleepy"] .df-eye { height: 3px; border-radius: 3px; }
+.demo-face__bot[data-mood="dizzy"] .df-eye { background: transparent; position: relative; }
+.demo-face__bot[data-mood="dizzy"] .df-eye::before, .demo-face__bot[data-mood="dizzy"] .df-eye::after { content:''; position: absolute; left: -1px; top: 6px; width: 12px; height: 2px; background: #171e2d; border-radius: 2px; }
+.demo-face__bot[data-mood="dizzy"] .df-eye::before { transform: rotate(45deg); }
+.demo-face__bot[data-mood="dizzy"] .df-eye::after { transform: rotate(-45deg); }
+.demo-face__bot[data-mood="loving"] { animation: faceBeat .7s ease-in-out infinite; }
+@keyframes faceBeat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.demo-face__status { display: flex; flex-direction: column; gap: 4px; }
+.demo-face__status b { font-size: 15px; color: var(--ink); }
+.demo-face__status span { font-size: 12px; color: var(--muted); }
 .demo-face__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.demo-face__btn { border: 1px solid var(--line); background: #fafbfe; border-radius: 12px; padding: 16px 8px; font-size: 13px; cursor: pointer; transition: background .14s, transform .14s; }
+.demo-face__btn { border: 1px solid var(--line); background: #fafbfe; border-radius: 12px; padding: 16px 8px; font-size: 13px; cursor: pointer; transition: background .14s, transform .14s, border-color .14s, box-shadow .14s; }
 .demo-face__btn:hover { background: #eef2ff; border-color: #c9d2ff; transform: translateY(-2px); }
+.demo-face__btn.is-active { background: #6c63ff; color: #fff; border-color: #6c63ff; box-shadow: 0 6px 16px rgba(108,99,255,.24); }
 .demo-face__hint { text-align: center; font-size: 11px; color: var(--muted); margin: 16px 0 0; }
 
 @media (max-width: 560px) {
