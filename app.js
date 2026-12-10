@@ -125,6 +125,7 @@
     T.cards.forEach((c, i) => {
       const el = document.createElement('article');
       el.className = 'card reveal card--clickable';
+      el.style.transitionDelay = (i * 45) + 'ms';
       if (c.feature) { el.dataset.feature = c.feature; el.setAttribute('role', 'button'); el.tabIndex = 0; }
       el.innerHTML =
         '<div class="num">0' + (i + 1) + '</div>' +
@@ -142,6 +143,7 @@
     T.steps.forEach((s, i) => {
       const el = document.createElement('div');
       el.className = 'step reveal';
+      el.style.transitionDelay = (i * 70) + 'ms';
       el.innerHTML = '<div class="n">0' + (i + 1) + '</div><h3></h3><p></p>';
       el.querySelector('h3').textContent = s.title;
       el.querySelector('p').textContent = s.desc;
