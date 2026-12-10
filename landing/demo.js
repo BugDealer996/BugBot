@@ -372,7 +372,8 @@
       hideMenu();
     });
     bindFeatureCards();
-    $$('a[href*="releases"]').forEach(a=>a.addEventListener('click',triggerDownload));
+    // 真实下载按钮（DMG 直链）：点击时放彩带庆祝；源码链接不放
+    $$('a[href$=".dmg"][download]').forEach(a=>a.addEventListener('click',triggerDownload));
     // 语言切换时重绘已打开的菜单/面板标题
     const origToggle=window.__bugbotI18n && window.__bugbotI18n.toggle;
     document.getElementById('langBtn').addEventListener('click',()=>{
