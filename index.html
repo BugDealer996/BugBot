@@ -15,15 +15,18 @@
   <!-- 液态玻璃滤镜定义（照搬昨天绘制的 BugBot） -->
   <svg class="svg-defs" aria-hidden="true" focusable="false">
     <defs>
+      <!-- 液态质感只作用于球体内部：置换后的像素必须裁回原始圆形 alpha，
+           否则噪声会把轮廓推出/拉进，形成边缘毛刺。与桌面版保持同一套滤镜。 -->
       <filter id="liquid-orb" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
         <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="n" />
         <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feComposite in="d" in2="SourceAlpha" operator="in" result="dSmooth" />
         <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="alphaBlur" />
         <feSpecularLighting in="alphaBlur" surfaceScale="16" specularConstant="1.05" specularExponent="30" lighting-color="#ffffff" result="orbSpec">
           <fePointLight id="orb-light" x="140" y="70" z="210" />
         </feSpecularLighting>
-        <feComposite in="orbSpec" in2="d" operator="in" result="orbSpecMask" />
-        <feBlend in="d" in2="orbSpecMask" mode="screen" />
+        <feComposite in="orbSpec" in2="SourceAlpha" operator="in" result="orbSpecMask" />
+        <feBlend in="dSmooth" in2="orbSpecMask" mode="screen" />
       </filter>
       <!-- 昨天 presentation-xjtlu02 的原始质感：边缘渐变到全透明，通透柔和 -->
       <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
@@ -82,7 +85,6 @@
       </div>
 
       <div class="hero-stage" id="stage">
-        <div class="halo"></div>
         <div class="orb-wrap" id="orbWrap">
           <svg class="hero-orb" id="heroBot" viewBox="0 0 420 420" role="img" aria-label="BugBot">
             <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
@@ -127,15 +129,7 @@
           </svg>
           <canvas class="orb-3d-canvas" id="orb3d" width="840" height="840" aria-hidden="true"></canvas>
         </div>
-        <div class="speech" id="speech">点点我呀～</div>
-        <div class="stage-hint" data-i18n="stageHint">动动鼠标，它会看着你 · 拖动它试试</div>
-        <div class="playbar" id="playbar" role="group" aria-label="BugBot 互动玩法">
-          <span class="playbar__label" data-i18n="playLabel">试试这些 →</span>
-          <button type="button" data-act="poke" data-i18n="playPoke">戳一下</button>
-          <button type="button" data-act="dizzy" data-i18n="playDizzy">晃晕它</button>
-          <button type="button" data-act="spin" data-i18n="playSpin">转个圈</button>
-          <button type="button" data-act="surprise" data-i18n="playSurprise">惊喜盲盒</button>
-        </div>
+        <div id="speech" hidden aria-hidden="true"></div>
       </div>
     </section>
 
