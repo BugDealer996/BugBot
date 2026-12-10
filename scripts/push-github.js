@@ -30,6 +30,7 @@ const MAIN_FILES = [
   'landing/grok-eyes.js',
   'landing/qrcode.js',
   'landing/spark.js',
+  'landing/wow.js',
   'landing/index.html',
   'landing/styles.css',
   'scripts/sync-core.js',
@@ -50,6 +51,7 @@ const PAGES_FILES = [
   ['landing/demo.js', 'demo.js'],
   ['landing/qrcode.js', 'qrcode.js'],
   ['landing/spark.js', 'spark.js'],
+  ['landing/wow.js', 'wow.js'],
   ['landing/assets/bugbot.svg', 'assets/bugbot.svg'],
   ['landing/assets/bugbot-light.svg', 'assets/bugbot-light.svg'],
   ['landing/assets/bugbot-dark.svg', 'assets/bugbot-dark.svg']
