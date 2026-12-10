@@ -32,7 +32,11 @@
       dupGo: '继续提问', dupStop: '放弃', dupBlocked: '好，这次就先不问啦。', dupGoOn: '好，那我们继续～',
       // 二维码
       qrT: '扫码传文件', qrSub: '桌面版点开这个会生成一次性二维码，手机扫码就能把文件传过来，关掉窗口二维码就消失。',
-      qrHint: '演示二维码 · 指向 BugBot 项目', qrScan: '用手机扫一扫',
+      qrHint: 'Feed 传文件 · 扫码即可发送', qrScan: '用手机扫一扫',
+      // 导出 + 防重复下载
+      dlT: '导出 + 防重复下载', dlSub: '选一种格式导出对话。再次导出同名同大小的文件，会先问你一句“还要继续吗”。',
+      dlMd: '导出 Markdown', dlPdf: '导出 PDF', dlRun: '生成一次', dlAgain: '再生成一次（测试防重复）',
+      dlDupTitle: '检测到重复导出', dlKeep: '继续导出', dlCancel: '取消', dlDone: '已生成（演示不落盘）', dlTip: '真实桌面版会保存到你选的位置；未下载的文件关闭窗口会自动清理。',
       // XML
       xmlT: '导出 XML · 数字孪生', xmlSub: '勾选想导出的部分，看看结构化的记忆长什么样。真实导出时 API 密钥不会被写入。',
       xmlPreview: 'XML 预览', xmlCopy: '复制', xmlCopied: '已复制',
@@ -65,7 +69,10 @@
       dupLow: 'Similarity {n}% — different enough, go ahead.', dupHigh: 'Similarity {n}% — you asked something similar. Still continue?',
       dupGo: 'Keep asking', dupStop: 'Give up', dupBlocked: 'OK, let us skip it this time.', dupGoOn: 'Great, let us continue~',
       qrT: 'Scan to send files', qrSub: 'In the desktop app this becomes a one-time QR code. Scan with your phone to send files; close the window and it disappears.',
-      qrHint: 'Demo QR · points to the BugBot project', qrScan: 'Scan with your phone',
+      qrHint: 'Feed transfer · scan to send a file', qrScan: 'Scan with your phone',
+      dlT: 'Export + duplicate guard', dlSub: 'Pick a format to export the chat. Exporting the same name and size twice asks before continuing.',
+      dlMd: 'Export Markdown', dlPdf: 'Export PDF', dlRun: 'Generate once', dlAgain: 'Generate again (test the guard)',
+      dlDupTitle: 'Duplicate export detected', dlKeep: 'Keep exporting', dlCancel: 'Cancel', dlDone: 'Generated (demo only, no file saved)', dlTip: 'The desktop app saves where you choose; undownloaded files are cleaned up on close.',
       xmlT: 'Export XML · digital twin', xmlSub: 'Pick the parts to export and see what structured memory looks like. Real exports never include your API key.',
       xmlPreview: 'XML preview', xmlCopy: 'Copy', xmlCopied: 'Copied',
       faceT: '56 moods', faceSub: 'Tap a mood and watch me change.', faceHint: 'Tap me again — 5 quick taps trigger a surprise~',
@@ -186,15 +193,15 @@
   function hideMenu(){ const m=$('#demo-menu'); if(m)m.classList.remove('is-open'); }
 
   /* 进入各功能区时的默认场景表情（表情面板除外，交给用户自由选） */
-  const ENTER_SCENE = { chat:'listening', clean:'writing', dup:'thinking', qr:'searching', xml:'writing' };
+  const ENTER_SCENE = { chat:'listening', clean:'writing', dup:'thinking', qr:'searching', download:'writing', xml:'writing' };
   function openModal(id){
     ensureDom();
     const modal=$('#demo-modal'), body=$('.demo-modal__body',modal);
-    const views={ chat:viewChat, clean:viewClean, dup:viewDup, qr:viewQr, xml:viewXml, face:viewFace };
+    const views={ chat:viewChat, clean:viewClean, dup:viewDup, qr:viewQr, download:viewDownload, xml:viewXml, face:viewFace };
     body.innerHTML=(views[id]||viewChat)();
     modal.classList.add('is-open'); modal.setAttribute('aria-hidden','false');
     if(ENTER_SCENE[id]) scene(ENTER_SCENE[id], 2200);
-    const init={ chat:initChat, clean:initClean, dup:initDup, qr:initQr, xml:initXml, face:initFace }[id];
+    const init={ chat:initChat, clean:initClean, dup:initDup, qr:initQr, download:initDownload, xml:initXml, face:initFace }[id];
     if(init)init(body);
   }
   function closeModal(){ const m=$('#demo-modal'); if(m){ m.classList.remove('is-open'); m.setAttribute('aria-hidden','true'); } }
@@ -253,7 +260,7 @@
       const score=Math.round(similar(a.value,b.value)*100);
       if(score>=90){
         res.innerHTML='<div class="demo-dup__high">'+esc(t.dupHigh.replace('{n}',score))+'</div><div class="demo-dup__btns"><button class="demo-btn" id="demo-dup-yes">'+esc(t.dupGo)+'</button><button class="demo-btn ghost" id="demo-dup-no">'+esc(t.dupStop)+'</button></div>';
-        $('#demo-dup-yes',res).addEventListener('click',()=>{res.textContent=t.dupGoOn; scene('success',1800); if(fx().confetti)fx().confetti(null,null,60);});
+        $('#demo-dup-yes',res).addEventListener('click',()=>{res.textContent=t.dupGoOn; scene('happy',1800);});
         $('#demo-dup-no',res).addEventListener('click',()=>{res.textContent=t.dupBlocked; scene('happy',1400);});
         scene('blocked', 2000);                     // 命中重复 → 拦截表情
       } else {
@@ -266,12 +273,43 @@
   function viewQr(){ const t=T(); return head(t.qrT,t.qrSub)+
     '<div class="demo-qr"><div class="demo-qr__box" id="demo-qr-box"></div><div class="demo-qr__side"><div class="demo-qr__scan">'+esc(t.qrScan)+'</div><span>'+esc(t.qrHint)+'</span></div></div>'; }
   function initQr(body){
-    // 纯前端二维码：用在线 API 生成指向项目页的二维码（离线时显示占位）
-    const box=$('#demo-qr-box',body), url='https://github.com/BugDealer996/BugBot';
-    const img=document.createElement('img');
-    img.alt='QR'; img.src='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+encodeURIComponent(url);
-    img.onerror=()=>{ box.innerHTML='<div class="demo-qr__ph">QR</div>'; };
-    box.appendChild(img);
+    // 与桌面版 Feed 窗口同源：扫码进入真实 Feed 传文件服务
+    const box=$('#demo-qr-box',body), url='https://scan-drop-gone.app.workbuddy.host/?sharecode=B62JPKXKBW';
+    box.dataset.feed = url;
+    // 本地生成二维码，不依赖外部图床；扫码即进入真实 Feed 传文件服务
+    try {
+      if (typeof window.qrcode !== 'function') throw new Error('qrcode library missing');
+      const qr = window.qrcode(0, 'M');
+      qr.addData(url); qr.make();
+      box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      const svg = box.querySelector('svg');
+      if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Feed transfer QR'); }
+    } catch (_) {
+      box.innerHTML = '<div class="demo-qr__ph">Feed QR</div>';
+    }
+  }
+
+  function viewDownload(){ const t=T(); return head(t.dlT,t.dlSub)+
+    '<div class="demo-dl__row"><label class="demo-check"><input type="radio" name="demo-dl-fmt" value="md" checked /><span>'+esc(t.dlMd)+'</span></label>'+
+    '<label class="demo-check"><input type="radio" name="demo-dl-fmt" value="pdf" /><span>'+esc(t.dlPdf)+'</span></label></div>'+
+    '<div class="demo-dl__bars"><button class="demo-btn" id="demo-dl-run">'+esc(t.dlRun)+'</button>'+
+    '<button class="demo-btn ghost" id="demo-dl-again">'+esc(t.dlAgain)+'</button></div>'+
+    '<div class="demo-dl__res" id="demo-dl-res"></div><p class="demo-dl__tip">'+esc(t.dlTip)+'</p>'; }
+  function initDownload(body){
+    const t=T(), res=$('#demo-dl-res',body), fmt=()=>{const el=$('input[name="demo-dl-fmt"]:checked',body);return el?el.value:'md';};
+    let last='';
+    function generate(force){
+      const key=fmt()+'|demo-chat'; scene('writing',700);
+      if(last===key && !force){
+        res.innerHTML='<b>'+esc(t.dlDupTitle)+'</b><div class="demo-dup__btns"><button class="demo-btn" id="demo-dl-keep">'+esc(t.dlKeep)+'</button><button class="demo-btn ghost" id="demo-dl-cancel">'+esc(t.dlCancel)+'</button></div>';
+        $('#demo-dl-keep',res).addEventListener('click',()=>{last=key;res.textContent=t.dlDone;scene('happy',1200);});
+        $('#demo-dl-cancel',res).addEventListener('click',()=>{res.textContent=t.dlCancel;});
+        scene('blocked',1600); return;
+      }
+      last=key; res.textContent=t.dlDone; scene('happy',1200);
+    }
+    $('#demo-dl-run',body).addEventListener('click',()=>generate(false));
+    $('#demo-dl-again',body).addEventListener('click',()=>generate(false));
   }
 
   function viewXml(){ const t=T(); const parts=[[ 'profile','用户画像' ],['conversations','对话记录'],['habits','习惯'],['events','行为事件'],['files','文件'],['settings','设置']];
@@ -345,7 +383,7 @@
   function bindFeatureCards(){
     $$('.card--clickable[data-feature]').forEach(c=>{
       if(c._demoBound) return; c._demoBound=true;
-      const open=()=>{ const f=c.dataset.feature; if(f==='download'){ triggerDownload(); return; } openModal(f); };
+      const open=()=>openModal(c.dataset.feature);
       c.addEventListener('click',open);
       c.addEventListener('keydown',(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } });
     });
@@ -407,8 +445,9 @@
     if(descEl){ descEl.dataset.active='1'; descEl.textContent=s.desc; }
     // 主机器人：真实触发表情/装饰；庆祝走开心表情+彩带（球身与眼睛始终在）
     if(s.id==='celebrate'){
-      if(fx().expression) fx().expression('happy', 3600);
-      if(fx().confetti) fx().confetti(null,null,120);
+      // 庆祝场景只转圈，不放彩带；彩带仅属于真实下载按钮
+      if(fx().celebrate) fx().celebrate();
+      else if(fx().expression) fx().expression('happy', 3600);
       say((window.__bugbotLine&&window.__bugbotLine('celebrate'))||'');
     } else scene(s.id, 3600);
     // 预览小机器人：球身与认证眼形始终在，装饰以 SVG 叠加（grok 式）
