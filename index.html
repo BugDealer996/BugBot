@@ -162,12 +162,16 @@
           <div class="lab__bot" id="labBot">
             <svg class="lab__svg" viewBox="0 0 420 420" aria-hidden="true">
               <defs>
-                <radialGradient id="lab-orb" cx="30%" cy="23%" r="82%">
-                  <stop offset="0%" stop-color="#fff" /><stop offset="52%" stop-color="#e8eef8" /><stop offset="100%" stop-color="#a9b9d6" />
+                <radialGradient id="lab-orb" cx="32%" cy="26%" r="78%">
+                  <stop offset="0%" stop-color="#ffffff" />
+                  <stop offset="42%" stop-color="#f4f6fb" stop-opacity="0.96" />
+                  <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
+                  <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
                 </radialGradient>
                 <clipPath id="lab-clip-l"><path id="lab-clip-l-p" /></clipPath>
                 <clipPath id="lab-clip-r"><path id="lab-clip-r-p" /></clipPath>
               </defs>
+              <!-- 球身始终在：与主站同款通透玻璃质感（照搬昨天 presentation-xjtlu02） -->
               <circle cx="210" cy="210" r="158" fill="url(#lab-orb)" />
               <g class="lab__eyes">
                 <path class="lab__eye-art" id="lab-eye-l" fill="#171e2d" />
@@ -175,8 +179,13 @@
                 <path class="lab__eye-art" id="lab-eye-r" fill="#171e2d" />
                 <g clip-path="url(#lab-clip-r)"><rect class="lab__pupil" id="lab-pupil-r" rx="7" /></g>
               </g>
+              <!-- 装饰叠加层：精致 SVG 形状，围绕球身，不删球、不遮眼睛（grok 式） -->
+              <g class="lab__deco" id="labDeco" aria-hidden="true">
+                <g class="lab__deco-progress"><circle class="lab__track" cx="210" cy="210" r="180" /><circle class="lab__arc" cx="210" cy="210" r="180" /></g>
+                <g class="lab__deco-bang"><circle class="lab__badge" cx="336" cy="86" r="30" /><rect class="lab__bar" x="332" y="74" width="8" height="22" rx="4" /><circle class="lab__dot" cx="336" cy="104" r="4.5" /></g>
+                <g class="lab__deco-upload"><circle cx="158" cy="66" r="6" /><circle cx="210" cy="46" r="6" /><circle cx="262" cy="66" r="6" /></g>
+              </g>
             </svg>
-            <span class="lab__fx" id="labFx"></span>
           </div>
         </div>
         <div class="lab__readout">
@@ -205,8 +214,8 @@
           <p data-i18n="getDesc">下载后打开就是一只小机器人。想聊天就先插入自己的 API，或者直接用它的本地小本领。</p>
         </div>
         <div class="get-actions">
-          <a class="btn primary" href="https://github.com/BugDealer996/BugBot/releases/download/v1.0.0/BugBot-1.0.0-arm64.dmg" download><span data-i18n="getBtn">下载 BugBot (.dmg)</span> <span class="arrow">↓</span></a>
-          <a class="btn ghost" href="https://github.com/BugDealer996/BugBot"><span data-i18n="getSource">查看源码</span> ↗</a>
+          <a class="btn primary" href="https://github.com/BugDealer996/BugBot/releases/download/v1.0.0/BugBot-1.0.0-arm64.dmg"><span data-i18n="getBtn">下载 BugBot (.dmg)</span> <span class="arrow">↓</span></a>
+          <a class="btn ghost" href="https://github.com/BugDealer996/BugBot/releases/tag/v1.0.0"><span data-i18n="getSource">所有下载 / 源码</span> ↗</a>
         </div>
       </div>
     </section>
