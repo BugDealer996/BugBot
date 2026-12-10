@@ -46,9 +46,23 @@ header, main, footer { position: relative; z-index: 1; }
 .hero .lede { max-width: 640px; }
 .hero .cta-row { justify-content: center; }
 .hero .speech { top: 8px; }
-.kicker { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 22px; }
-.pulse { width: 8px; height: 8px; border-radius: 50%; background: #5ec2a0; box-shadow: 0 0 0 4px rgba(94,194,160,0.16); animation: pulse 2s ease-in-out infinite; }
+.kicker { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 12px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 22px; }
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: #5ec2a0; box-shadow: 0 0 0 4px rgba(94,194,160,0.16); animation: pulse 2s ease-in-out infinite; flex: 0 0 auto; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(94,194,160,0); } }
+.kicker-type { display: inline-block; min-height: 1.2em; }
+.caret { display: inline-block; width: 1.5px; height: 12px; background: #5ec2a0; margin-left: 1px; vertical-align: -1px; animation: caretBlink 1s step-end infinite; }
+@keyframes caretBlink { 50% { opacity: 0; } }
+
+/* 首屏状态徽章：机器人此刻的心情，实时更新（把隐藏的情绪摆到眼前） */
+.mood-badge { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%) translateY(6px); display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border: 1px solid var(--line); background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--ink); box-shadow: 0 6px 22px rgba(27,34,48,.08); opacity: 0; transition: opacity .4s ease, transform .4s cubic-bezier(.2,.8,.3,1); z-index: 5; white-space: nowrap; pointer-events: none; }
+.mood-badge.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.mood-badge.pop { animation: badgePop .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes badgePop { 40% { transform: translateX(-50%) scale(1.14); } }
+.mood-badge__dot { width: 8px; height: 8px; border-radius: 50%; background: #5ec2a0; box-shadow: 0 0 0 4px rgba(94,194,160,.18); transition: background .3s, box-shadow .3s; }
+.mood-badge[data-tone="think"] .mood-badge__dot { background: #8a7bff; box-shadow: 0 0 0 4px rgba(138,123,255,.18); }
+.mood-badge[data-tone="work"] .mood-badge__dot { background: #3a78e8; box-shadow: 0 0 0 4px rgba(58,120,232,.18); }
+.mood-badge[data-tone="down"] .mood-badge__dot { background: #e07832; box-shadow: 0 0 0 4px rgba(224,120,50,.18); }
+.mood-badge[data-tone="wow"] .mood-badge__dot { background: #ce6196; box-shadow: 0 0 0 4px rgba(206,97,150,.18); }
 h1 { font-size: clamp(38px, 5vw, 62px); line-height: 1.12; letter-spacing: -2px; font-weight: 800; }
 h1 em { font-style: normal; color: var(--muted); }
 .lede { margin-top: 22px; font-size: 15px; line-height: 1.8; color: var(--muted); }
@@ -74,7 +88,19 @@ h1 em { font-style: normal; color: var(--muted); }
 /* 球体配色：--sym-ink 是装饰符号颜色，与球体颜色相反（白球→黑符号，黑球→白符号） */
 .orb-wrap { --sym-ink: #171e2d; --pupil-ink: #fff; }
 .orb-wrap[data-ball="dark"] { --sym-ink: #ffffff; --pupil-ink: #0a0d16; }
-.orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { fill: url(#orb-body-dark); }
+/* 白色透明玻璃层：只白球显示 */
+.orb-glass { pointer-events: none; transition: opacity .3s ease; }
+.orb-glass .orb-sheen { mix-blend-mode: screen; }
+.orb-glass .orb-bounce { mix-blend-mode: screen; }
+/* 黑球 = 干净的纯黑圆：隐藏玻璃层、眼睛、装饰，不要纹理/高光/眼睛 */
+.orb-wrap[data-ball="dark"] .orb-glass { opacity: 0 !important; }
+.orb-wrap[data-ball="dark"] .eyes { opacity: 0 !important; }
+.orb-wrap[data-ball="dark"] .dizzy-stars { opacity: 0 !important; }
+/* 纯符号态：玻璃层随球身一起隐藏 */
+.orb-wrap[data-fx] .orb-glass { opacity: 0 !important; }
+.orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { fill: #0a0d16; }
+/* 黑球：连液态滤镜带来的边缘纹理也去掉，保持纯色圆 */
+.orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { filter: none; }
 .orb-wrap[data-ball="dark"] .eyeball { fill: #f4f6fb; }
 .orb-wrap[data-ball="dark"] .eye-rim { stroke: rgba(255,255,255,.55); }
 .orb-wrap[data-ball="dark"] .pupil-white { fill: #0a0d16; }
@@ -98,6 +124,20 @@ h1 em { font-style: normal; color: var(--muted); }
 .eyeball { transition: none; }
 .eye-rim { fill: none; stroke: rgba(9,13,22,.25); stroke-width: 1.2; }
 .pupil-white { fill: #fff; transition: opacity .12s ease; }
+/* 贝塞尔路径眼形（认证画廊同款）：默认隐藏，特殊眼形时启用 */
+.eye-art { display: none; opacity: 0; transition: opacity .12s ease; transform-box: view-box; }
+#eye-art-l { transform-origin: 158px 170px; }
+#eye-art-r { transform-origin: 262px 170px; }
+.orb-wrap[data-eyeart] .eye-art { display: block; opacity: 1; }
+.orb-wrap[data-eyeart] .eyeball, .orb-wrap[data-eyeart] .eye-rim { opacity: 0; }
+.orb-wrap[data-eyeart] .pupil-group { opacity: 0; }
+.orb-wrap[data-ball="dark"] .eye-art { fill: #f4f6fb; }
+/* 认证眼形的瞳孔：白球上白瞳，黑球上黑瞳，跟随视线移动 */
+.art-pupil-group { display: none; opacity: 0; transition: opacity .12s ease; pointer-events: none; }
+.orb-wrap[data-eyeart] .art-pupil-group { display: block; opacity: 1; }
+.art-pupil { fill: #fff; }
+.orb-wrap[data-ball="dark"] .art-pupil { fill: #0a0d16; }
+/* 瞳孔显隐由 JS 按烘焙表情的 hasPupil 直接写入（横线/叉眼/弯月/八字无瞳孔） */
 .orb-wrap[data-mood="dizzy"] .pupil-white, .orb-wrap[data-mood="shake"] .pupil-white { opacity: 0; }
 .dizzy-stars { opacity: 0; transition: opacity .35s ease; pointer-events: none; }
 .orb-wrap[data-mood="dizzy"] .dizzy-stars { opacity: 1; }
@@ -328,6 +368,66 @@ footer p { font-size: 12px; color: #a3adbd; }
 .demo-face__btn:hover { background: #eef2ff; border-color: #c9d2ff; transform: translateY(-2px); }
 .demo-face__btn.is-active { background: #6c63ff; color: #fff; border-color: #6c63ff; box-shadow: 0 6px 16px rgba(108,99,255,.24); }
 .demo-face__hint { text-align: center; font-size: 11px; color: var(--muted); margin: 16px 0 0; }
+
+/* ============================================================
+   升级：彩色卡片可点 + 菜单内换色 + 场景实验室
+   ============================================================ */
+.card--clickable { cursor: pointer; }
+.card--clickable::after { content: ''; position: absolute; inset: 0; border-radius: 18px; box-shadow: inset 0 0 0 2px transparent; transition: box-shadow .2s; pointer-events: none; z-index: 2; }
+.card--clickable:hover::after, .card--clickable:focus-visible::after { box-shadow: inset 0 0 0 2px #6c63ff; }
+.card__go { position: absolute; top: 20px; right: 20px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); color: var(--muted); font-size: 13px; opacity: 0; transform: translate(-4px,4px); transition: opacity .2s, transform .2s, background .2s, color .2s; z-index: 3; }
+.card--clickable:hover .card__go, .card--clickable:focus-visible .card__go { opacity: 1; transform: none; background: #6c63ff; color: #fff; }
+
+/* 菜单内换色开关：中英统一 White / Black */
+.demo-menu__color { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 9px 11px; border: 1px solid #e9edf4; border-radius: 12px; background: #fafbfe; }
+.demo-menu__color-label { font-size: 9.5px; letter-spacing: 1.2px; font-weight: 700; color: #a3adbd; }
+.color-switch { display: inline-flex; gap: 3px; padding: 3px; background: #eef1f7; border-radius: 9px; }
+.color-switch__btn { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; padding: 5px 9px; border-radius: 7px; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.color-switch__btn.is-active { background: #fff; color: var(--ink); box-shadow: 0 2px 6px rgba(27,34,48,.12); }
+.color-switch__dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid #cfd8e8; background: radial-gradient(circle at 32% 28%, #fff, #dfe5f0); }
+.color-switch__btn[data-color="dark"] .color-switch__dot { background: radial-gradient(circle at 32% 28%, #3b4356, #0a0d16); border-color: #1a2130; }
+
+/* 场景实验室：把隐藏的场景表情做成可见可点 */
+.lab__lead { margin-top: 16px; font-size: 14px; color: var(--muted); }
+.lab__grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 9px; margin-bottom: 26px; }
+@media (max-width: 860px) { .lab__grid { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 560px) { .lab__grid { grid-template-columns: repeat(3, 1fr); } }
+.lab-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 84px; border: 1px solid var(--line); background: #fff; border-radius: 14px; cursor: pointer; transition: transform .16s, border-color .16s, box-shadow .16s, background .16s; animation: labIn .5s both; animation-delay: calc(var(--i) * 45ms); }
+@keyframes labIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.lab-card:hover { transform: translateY(-4px); border-color: #c9d2ff; box-shadow: 0 10px 22px rgba(27,34,48,.08); }
+.lab-card.is-active { border-color: #6c63ff; background: #f4f3ff; box-shadow: 0 8px 20px rgba(108,99,255,.16); }
+.lab-card__ico { width: 34px; height: 34px; border-radius: 10px; background: var(--soft); display: grid; place-items: center; font-size: 17px; color: #5b6cff; transition: background .16s, color .16s; }
+.lab-card.is-active .lab-card__ico { background: #6c63ff; color: #fff; }
+.lab-card__name { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.3; }
+.lab-card.is-active .lab-card__name { color: var(--ink); font-weight: 600; }
+
+.lab__stage { display: flex; align-items: center; gap: 34px; padding: 30px 34px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(150deg,#fbfcfe,#f4f7fc); }
+@media (max-width: 560px) { .lab__stage { flex-direction: column; gap: 20px; text-align: center; padding: 24px; } }
+.lab__bot-wrap { flex: 0 0 150px; width: 150px; height: 150px; display: grid; place-items: center; }
+.lab__bot { position: relative; width: 132px; height: 132px; border-radius: 50%; box-shadow: 0 18px 34px rgba(71,89,140,.22); display: grid; place-items: center; transition: transform .4s cubic-bezier(.2,1.3,.4,1); }
+.lab__bot.is-dark { box-shadow: 0 14px 30px rgba(20,26,40,.28); }
+.lab__svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lab__bot.is-dark .lab__svg circle { fill: #0a0d16; }
+.lab__bot.is-dark .lab__eye-art { fill: #f4f6fb; }
+.lab__bot.is-dark .lab__pupil { fill: #0a0d16; }
+/* 庆祝预览：纯黑圆，隐藏眼睛，用轻微缩放表达动感 */
+.lab__bot.is-blank .lab__eyes { opacity: 0; }
+.lab__bot.is-blank { animation: labBlankPulse 1.4s ease-in-out infinite; }
+@keyframes labBlankPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.lab__pupil { fill: #fff; }
+.lab__bot[data-mood="celebrate"] { animation: labSpin 1.4s linear infinite; }
+@keyframes labSpin { 50% { transform: rotate(180deg) scale(1.04); } }
+/* 装饰符号浮层：progress 环 / bang 感叹号 / upload 三点 / cross 已在眼睛 */
+.lab__fx { position: absolute; inset: 0; pointer-events: none; }
+.lab__fx[data-kind="progress"]::before { content: ''; position: absolute; left: 50%; top: 50%; width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%; border: 6px solid rgba(27,34,48,.16); border-top-color: #171e2d; animation: labSpin .9s linear infinite; }
+.lab__fx[data-kind="bang"]::before { content: '!'; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); font-size: 66px; font-weight: 800; color: #171e2d; }
+.lab__fx[data-kind="upload"]::before { content: '●  ●  ●'; position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 20px; letter-spacing: 6px; color: #171e2d; animation: labUp 1s ease-in-out infinite; }
+@keyframes labUp { 50% { transform: translate(-50%,-9px); opacity: .7; } }
+.lab__readout { flex: 1; min-width: 0; }
+.lab__scene { display: inline-block; font-size: 11px; letter-spacing: 1px; color: #6c63ff; background: #eeecff; border-radius: 999px; padding: 5px 12px; font-weight: 700; }
+.lab__mood { display: block; margin-top: 12px; font-family: ui-monospace, monospace; font-size: 26px; letter-spacing: -.5px; color: var(--ink); }
+.lab__desc { margin-top: 10px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.lab__tip { margin-top: 16px; font-size: 11px; color: #a3adbd; text-align: center; }
 
 @media (max-width: 560px) {
   .demo-clean__out { grid-template-columns: 1fr; }
