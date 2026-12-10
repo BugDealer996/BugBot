@@ -143,12 +143,20 @@
           '<span class="demo-menu__txt"><b>'+esc(t[f.key])+'</b><small>'+esc(t[f.desc])+'</small></span>'+
         '</button>').join('')+'</div>'+
       '<button class="demo-menu__cta" data-feature="download">'+ICONS.download+'<span>'+esc(t.mDownload)+'</span><b>→</b></button>'+
+      '<div class="demo-menu__color"><span class="demo-menu__color-label">COLOR</span>'+
+        '<div class="color-switch">'+
+          '<button class="color-switch__btn'+(fx().getBallColor&&fx().getBallColor()!=='dark'?' is-active':'')+'" data-color="light" aria-pressed="'+(fx().getBallColor&&fx().getBallColor()!=='dark')+'"><i class="color-switch__dot"></i>White</button>'+
+          '<button class="color-switch__btn'+(fx().getBallColor&&fx().getBallColor()==='dark'?' is-active':'')+'" data-color="dark" aria-pressed="'+(fx().getBallColor&&fx().getBallColor()==='dark')+'"><i class="color-switch__dot"></i>Black</button>'+
+        '</div></div>'+
       '<div class="demo-menu__foot">'+esc(t.demoOnly)+'</div>';
     $$('.demo-menu__item',menu).forEach(b=>b.addEventListener('click',()=>{
       hideMenu(); openModal(b.dataset.feature);
     }));
     $('.demo-menu__cta',menu).addEventListener('click',()=>{ hideMenu(); triggerDownload(); });
     $('.demo-menu__x',menu).addEventListener('click',hideMenu);
+    $$('.color-switch__btn',menu).forEach(b=>b.addEventListener('click',()=>{
+      if(fx().setBallColor) fx().setBallColor(b.dataset.color==='dark');
+    }));
   }
 
   function showMenu(){
@@ -334,6 +342,16 @@
   function triggerDownload(){ scene('success'); if(fx().confetti) fx().confetti(null,null,140); }
 
   /* ---------- 绑定：点击 BugBot 弹出/收起菜单 + 下载按钮彩带 ---------- */
+  function bindFeatureCards(){
+    $$('.card--clickable[data-feature]').forEach(c=>{
+      if(c._demoBound) return; c._demoBound=true;
+      const open=()=>{ const f=c.dataset.feature; if(f==='download'){ triggerDownload(); return; } openModal(f); };
+      c.addEventListener('click',open);
+      c.addEventListener('keydown',(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } });
+    });
+  }
+  window.__bugbotBindCards = bindFeatureCards;
+
   function bind(){
     const orb=$('#orbWrap');
     if(orb){
@@ -353,6 +371,7 @@
       if(e.target.closest('#demo-menu') || e.target.closest('#orbWrap') || e.target.closest('#demo-modal')) return;
       hideMenu();
     });
+    bindFeatureCards();
     $$('a[href*="releases"]').forEach(a=>a.addEventListener('click',triggerDownload));
     // 语言切换时重绘已打开的菜单/面板标题
     const origToggle=window.__bugbotI18n && window.__bugbotI18n.toggle;
@@ -374,6 +393,45 @@
 
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',bind);
   else bind();
+
+  /* ---------- 场景实验室：点场景卡 → 机器人变脸 + 预览球变脸 + 文案 ---------- */
+  function playScene(s){
+    const sceneEl=$('#labScene'), moodEl=$('#labMood'), descEl=$('#labDesc');
+    const bot=$('#labBot'), fxEl=$('#labFx');
+    const i18n=window.__bugbotI18n||{};
+    // 高亮当前卡
+    $$('.lab-card').forEach(c=>c.classList.toggle('is-active',c.dataset.scene===s.id));
+    if(sceneEl){ sceneEl.dataset.active='1'; sceneEl.textContent=(i18n.lang&&i18n.lang()==='en'?'Now · ':'现在 · ')+s.name; }
+    if(moodEl) moodEl.textContent=s.mood;
+    if(descEl){ descEl.dataset.active='1'; descEl.textContent=s.desc; }
+    // 主机器人：真实触发表情/装饰；庆祝场景走纯黑圆转圈（3秒后自动回到有表情状态）
+    if(s.id==='celebrate'){ if(fx().celebrate) fx().celebrate(); }
+    else scene(s.id, 3600);
+    // 预览小机器人：同步变脸（用 grok-player 烘焙的认证眼形）
+    if(bot){
+      bot.dataset.mood=s.mood;
+      bot.dataset.deco=s.deco||'';
+      bot.classList.toggle('is-dark',s.id==='celebrate');
+      bot.classList.toggle('is-blank',s.id==='celebrate');
+      const GE=window.GROK_EYES;
+      const baked=GE&&GE.get(s.mood);
+      if(baked){
+        const l=$('#lab-eye-l'), r=$('#lab-eye-r');
+        const cl=$('#lab-clip-l-p'), cr=$('#lab-clip-r-p');
+        if(l) l.setAttribute('d',baked.l);
+        if(r) r.setAttribute('d',baked.r);
+        if(cl) cl.setAttribute('d',baked.l);
+        if(cr) cr.setAttribute('d',baked.r);
+        const pl=baked.pupils&&baked.pupils[0], pr=baked.pupils&&baked.pupils[1];
+        const visible=GE.hasPupil(s.mood);
+        const lp=$('#lab-pupil-l'), rp=$('#lab-pupil-r');
+        if(lp){ if(pl){lp.setAttribute('x',pl.x);lp.setAttribute('y',pl.y);lp.setAttribute('width',pl.w);lp.setAttribute('height',pl.h);} lp.style.opacity=visible?'1':'0'; }
+        if(rp){ if(pr){rp.setAttribute('x',pr.x);rp.setAttribute('y',pr.y);rp.setAttribute('width',pr.w);rp.setAttribute('height',pr.h);} rp.style.opacity=visible?'1':'0'; }
+      }
+    }
+    if(fxEl) fxEl.dataset.kind=s.deco||'';
+  }
+  window.__bugbotScene = playScene;
 
   window.__bugbotDemo = { showMenu, hideMenu, openModal, closeModal };
 })();
