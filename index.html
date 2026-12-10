@@ -25,25 +25,13 @@
         <feComposite in="orbSpec" in2="d" operator="in" result="orbSpecMask" />
         <feBlend in="d" in2="orbSpecMask" mode="screen" />
       </filter>
-      <radialGradient id="orb-body" cx="30%" cy="23%" r="82%">
-        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
-        <stop offset="26%" stop-color="#f7f9fd" stop-opacity="0.97" />
-        <stop offset="52%" stop-color="#e8eef8" stop-opacity="0.94" />
-        <stop offset="76%" stop-color="#d0dbee" stop-opacity="0.90" />
-        <stop offset="93%" stop-color="#b7c6e0" stop-opacity="0.86" />
-        <stop offset="100%" stop-color="#a9b9d6" stop-opacity="0.78" />
+      <!-- 昨天 presentation-xjtlu02 的原始质感：边缘渐变到全透明，通透柔和 -->
+      <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="42%" stop-color="#f4f6fb" stop-opacity="0.96" />
+        <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
+        <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
       </radialGradient>
-      <!-- 白色透明玻璃：顶部高光 + 底部内反射，让白球拥有黑球同款立体通透感 -->
-      <radialGradient id="orb-sheen" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
-        <stop offset="55%" stop-color="#ffffff" stop-opacity="0.35" />
-        <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
-      </radialGradient>
-      <linearGradient id="orb-rim" x1="0" y1="0" x2="0.6" y2="1">
-        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9" />
-        <stop offset="45%" stop-color="#c3d0e6" stop-opacity="0.35" />
-        <stop offset="100%" stop-color="#8fa3c6" stop-opacity="0.65" />
-      </linearGradient>
       <radialGradient id="orb-body-dark" cx="30%" cy="23%" r="82%">
         <stop offset="0%" stop-color="#4a5468" stop-opacity="0.94" />
         <stop offset="26%" stop-color="#303a4e" stop-opacity="0.96" />
@@ -98,12 +86,6 @@
         <div class="orb-wrap" id="orbWrap">
           <svg class="hero-orb" id="heroBot" viewBox="0 0 420 420" role="img" aria-label="BugBot">
             <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
-            <!-- 白色透明玻璃层：边缘高光 + 顶部反光 + 底部内反射（黑球同款质感） -->
-            <g class="orb-glass">
-              <circle cx="210" cy="210" r="156" fill="none" stroke="url(#orb-rim)" stroke-width="2.5" />
-              <ellipse class="orb-sheen" cx="164" cy="128" rx="86" ry="50" fill="url(#orb-sheen)" transform="rotate(-32 164 128)" />
-              <ellipse class="orb-bounce" cx="214" cy="330" rx="70" ry="20" fill="url(#orb-sheen)" opacity="0.28" />
-            </g>
             <g class="eyes">
               <g class="eye eye-l">
                 <g class="eye-look">
@@ -223,7 +205,7 @@
           <p data-i18n="getDesc">下载后打开就是一只小机器人。想聊天就先插入自己的 API，或者直接用它的本地小本领。</p>
         </div>
         <div class="get-actions">
-          <a class="btn primary" href="https://github.com/BugDealer996/BugBot/releases"><span data-i18n="getBtn">前往下载</span> <span class="arrow">↗</span></a>
+          <a class="btn primary" href="https://github.com/BugDealer996/BugBot/releases/download/v1.0.0/BugBot-1.0.0-arm64.dmg" download><span data-i18n="getBtn">下载 BugBot (.dmg)</span> <span class="arrow">↓</span></a>
           <a class="btn ghost" href="https://github.com/BugDealer996/BugBot"><span data-i18n="getSource">查看源码</span> ↗</a>
         </div>
       </div>
