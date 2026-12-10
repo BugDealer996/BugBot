@@ -72,7 +72,7 @@
   const urlLang = new URLSearchParams(location.search).get('lang');
   if (urlLang) lang = /^zh|cn/i.test(urlLang) ? 'zh' : 'en';
   else if (navigator.language && !/^zh|cn/i.test(navigator.language)) lang = 'en';
-  const T = I18N[lang];
+  let T = I18N[lang];
   document.documentElement.lang = lang;
 
   function applyText() {
@@ -123,77 +123,28 @@
     u.searchParams.set('lang', next);
     history.replaceState(null, '', u);
     lang = next;
+    T = I18N[lang];
+    document.documentElement.lang = lang;
     applyText();
     say(T.speeches[0]);
+    // 通知机器人引擎：卡片被重建，重新挂载 3D 倾斜
+    if (typeof window.__bugbotRebind === 'function') window.__bugbotRebind();
   });
 
-  /* ---- 有趣交互：眼神跟随 / 眨眼 / 拖拽 / 台词 ---- */
-  const bot = document.getElementById('heroBot');
-  const stage = document.getElementById('stage');
+  /* ---- 台词系统（完整机器人引擎在 bugbot.js，通过 __bugbotSay 回调台词） ---- */
   const speech = document.getElementById('speech');
-  const hpL = document.getElementById('hpL');
-  const hpR = document.getElementById('hpR');
   let speechTimer = null;
 
   function say(text) {
+    if (!speech) return;
     clearTimeout(speechTimer);
     speech.textContent = text;
     speech.classList.add('show');
     speechTimer = setTimeout(() => speech.classList.remove('show'), 2600);
   }
-
-  stage.addEventListener('mousemove', (e) => {
-    const r = stage.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    let dx = (e.clientX - cx) / (r.width / 2);
-    let dy = (e.clientY - cy) / (r.height / 2);
-    dx = Math.max(-1, Math.min(1, dx));
-    dy = Math.max(-1, Math.min(1, dy));
-    const tx = (dx * 7).toFixed(1) + 'px,' + (dy * 7).toFixed(1) + 'px';
-    hpL.style.transform = 'translate(' + tx + ')';
-    hpR.style.transform = 'translate(' + tx + ')';
-  });
-  stage.addEventListener('mouseleave', () => {
-    hpL.style.transform = '';
-    hpR.style.transform = '';
-  });
-
-  function blink() {
-    const eyes = bot.querySelectorAll('.eye-l, .eye-r ellipse, .mouth');
-    bot.style.setProperty('--blink', '1');
-    hpL.style.transition = 'transform .12s';
-    const mouths = bot.querySelectorAll('ellipse');
-    mouths.forEach((m) => { m.style.transformOrigin = 'center'; });
-    // 简单眨眼：眼睛短暂压扁
-    const eyeEls = bot.querySelectorAll('.eye-l ellipse, .eye-r ellipse');
-    eyeEls.forEach((e) => { e.style.transform = 'scaleY(0.1)'; e.style.transition = 'transform .09s'; });
-    setTimeout(() => eyeEls.forEach((e) => { e.style.transform = ''; }), 130);
-    setTimeout(blink, 2200 + Math.random() * 3400);
-  }
-  setTimeout(blink, 2000);
-
-  // 拖拽机器人（视觉位移）
-  let dragging = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0;
-  bot.addEventListener('mousedown', (e) => {
-    dragging = true; moved = false;
-    sx = e.clientX; sy = e.clientY;
-    const tr = bot.style.transform || '';
-    const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(tr);
-    ox = m ? parseFloat(m[1]) : 0; oy = m ? parseFloat(m[2]) : 0;
-    bot.style.animation = 'none';
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-    bot.style.transform = 'translate(' + (ox + dx) + 'px,' + (oy + dy) + 'px)';
-  });
-  window.addEventListener('mouseup', () => {
-    if (!dragging) return;
-    dragging = false;
-    if (!moved) say(T.speeches[Math.floor(Math.random() * T.speeches.length)]);
-  });
+  // 暴露给完整引擎调用
+  window.__bugbotSay = say;
+  window.__bugbotSpeeches = () => T.speeches;
 
   // 滚动进入
   function observeReveals() {
@@ -203,6 +154,23 @@
     }, { threshold: 0.12 });
     document.querySelectorAll('.reveal').forEach((el) => window.__revealObserver.observe(el));
   }
+
+  // 图标跟随系统深浅色：深色模式→黑色方块图标，浅色模式→白色方块图标
+  (function initTheme() {
+    const favicon = document.getElementById('favicon') || document.querySelector('link[rel="icon"]');
+    const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    function apply() {
+      const isDark = !!(mq && mq.matches);
+      // mq 深色 → 黑色图标(bugbot-dark)；浅色 → 白色图标(bugbot-light)
+      if (favicon) favicon.href = 'assets/bugbot-' + (isDark ? 'dark' : 'light') + '.svg';
+      document.documentElement.setAttribute('data-scheme', isDark ? 'dark' : 'light');
+    }
+    apply();
+    if (mq) {
+      if (mq.addEventListener) mq.addEventListener('change', apply);
+      else if (mq.addListener) mq.addListener(apply);
+    }
+  })();
 
   applyText();
   setTimeout(() => say(T.speeches[0]), 1200);
