@@ -178,7 +178,7 @@
   function hideMenu(){ const m=$('#demo-menu'); if(m)m.classList.remove('is-open'); }
 
   /* 进入各功能区时的默认场景表情（表情面板除外，交给用户自由选） */
-  const ENTER_SCENE = { chat:'reading', clean:'thinking', dup:'thinking', qr:'searching', xml:'writing' };
+  const ENTER_SCENE = { chat:'listening', clean:'writing', dup:'thinking', qr:'searching', xml:'writing' };
   function openModal(id){
     ensureDom();
     const modal=$('#demo-modal'), body=$('.demo-modal__body',modal);
@@ -298,6 +298,8 @@
   }
 
   const FACE_LINE={zh:{happy:'嘿嘿～',thinking:'让我想想…',dizzy:'转晕啦～',surprised:'哇！',sleepy:'困…',loving:'最喜欢你了 ♥'},en:{happy:'Yay~',thinking:'Let me think…',dizzy:'So dizzy~',surprised:'Wow!',sleepy:'Sleepy…',loving:'Love you ♥'}};
+  // 头部状态栏缺失时的兜底：写死 en 也要能读
+  const sceneLines=(key)=>{ const f=window.__bugbotLine; return typeof f==='function'?f(key):''; };
   function viewFace(){
     const t=T();
     const moods=[['faceHappy','happy'],['faceThink','thinking'],['faceDizzy','dizzy'],['faceSurprise','surprised'],['faceSleep','sleepy'],['faceLove','loving']];
@@ -320,7 +322,9 @@
       nameEl.textContent=b.dataset.label;
       const line=(FACE_LINE[lang()]||FACE_LINE.zh)[mood]||'～';
       lineEl.textContent=line;
-      if(fx().expression) fx().expression(mood,2600);
+      // dizzy 走 emote 走随机二选一并显示 X 眼；其余表情直接触发
+      if(mood==='dizzy' && fx().emote) fx().emote('dizzy',2600);
+      else if(fx().expression) fx().expression(mood,2600);
       else if(fx().celebrate) fx().celebrate();
       say(line);
     }));
@@ -334,6 +338,8 @@
     const orb=$('#orbWrap');
     if(orb){
       orb.addEventListener('click',()=>{
+        // 拖拽松手后的 click 不算点击：不弹菜单、不弹对话框
+        if(window.__bugbotJustDragged && performance.now()-window.__bugbotJustDragged<260) return;
         setTimeout(()=>{
           const m=$('#demo-menu');
           // 再点一次 BugBot：开着的收起，关着的展开
@@ -352,7 +358,8 @@
     const origToggle=window.__bugbotI18n && window.__bugbotI18n.toggle;
     document.getElementById('langBtn').addEventListener('click',()=>{
       setTimeout(()=>{
-        if($('#demo-menu').classList.contains('is-open'))renderMenu();
+        const dm=$('#demo-menu');
+        if(dm && dm.classList.contains('is-open'))renderMenu();
         // 表情面板开着时刷新预览文案与按钮标签
         const modal=$('#demo-modal');
         if(modal && modal.classList.contains('is-open') && $('.demo-face__bot',modal)){
