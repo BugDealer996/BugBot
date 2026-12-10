@@ -211,7 +211,11 @@
     turntable:     [1,    1,   10,   -5,   1,    0,   0],
     shake:         [0.58, 0.58, 0,    0,   0.92, 18,   0],
     /* 桌面新增：认真态——专注凝视、微眯、瞳孔略收，配合 focus-ring */
-    focused:       [0.72, 0.72, 0,   -1,   1.08, 0,  -1]
+    focused:       [0.72, 0.72, 0,   -1,   1.08, 0,  -1],
+    /* 逐帧参考 grokbot 新增：calm/inspecting/squinted（场景专用表情） */
+    calm:          [1,    1,    0,    0,   1,    0,   0],
+    inspecting:    [1.08, 1.08, 7,   -2,   1,    0,   0],
+    squinted:      [0.42, 0.42, 0,    1,   0.98,-5,   1]
   };
 
   const ARRIVAL_POOL = ['happy', 'excited', 'laughing', 'humming', 'bouncing', 'spawning', 'showcase'];
@@ -220,26 +224,36 @@
                         'receiving', 'uploading', 'writing', 'notifying'];
   /* 闲时池：只放中性/自然表情。工作态（thinking/searching/writing 等）与
      装饰形态只在明确场景由 emote() 触发，不参与闲时随机轮换。 */
-  const IDLE_POOL = ['idle', 'listening', 'curious', 'playful', 'proud', 'approving',
-                     'shy', 'confused', 'waiting', 'humming', 'orbit', 'turntable', 'showcase'];
-  const BORED_POOL = ['sad', 'drowsy', 'bored', 'scared', 'angry', 'failed', 'sleeping', 'powering-down'];
+  /* 闲时池按被冷落时长分层（逐帧参考 grokbot 状态机） */
+  const IDLE_POOL = ['happy', 'excited', 'laughing', 'proud', 'curious', 'inspecting',
+                     'playful', 'surprised', 'celebrate', 'approving', 'idle'];
+  const BORED_POOL = ['suspicious', 'angry', 'confused', 'sad', 'drowsy', 'bored', 'scared'];
+  const BORED_EYE = { suspicious:'squinted', angry:'squinted', bored:'sleepy', scared:'surprised' };
   const TEASE_POOL = ['curious', 'playful', 'shy', 'suspicious', 'alerting'];
   /* 场景 → 表情映射（与网页版一致） */
   const SCENE_EXPR = {
-    thinking:'thinking', searching:'searching', writing:'writing', dictating:'dictating',
-    reading:'reading', working:'working', sending:'sending', receiving:'receiving',
+    humming:'calm', notifying:'surprised', dragging:'surprised',
+    progress:'progress', loading:'progress', writing:'writing', uploading:'uploading',
+    coding:'coding', reading:'reading', working:'working', listening:'listening',
+    running:'running', computing:'computing', controlling:'controlling',
+    thinking:'thinking', searching:'searching', dictating:'dictating',
+    sending:'sending', receiving:'receiving',
+    dizzy:'dizzy', confused:'confused', sleeping:'sleeping', waking:'waking',
     success:'celebrate', surprise:'surprised', blocked:'blocked', happy:'happy',
-    focused:'focused', idle:'idle'
+    celebrating:'celebrate', approving:'approving', focused:'focused', idle:'idle'
   };
   let holdingUntil = 0, scene = 'arrival';
+  let sceneLockUntil = 0; // 场景表情锁
 
-  /* 表情装饰形态映射（逐帧学习 grokbot.yin.wiki 录屏） */
+  /* 表情装饰形态映射：writing 只保留感叹号；符号色随球色反转 */
   const FX_MAP = {
     thinking:'dots', processing:'dots',
     searching:'radar', radar:'radar', receiving:'radar', 'powering-down':'radar',
     writing:'bang', alerting:'bang',
-    dictating:'wave', streaming:'wave', humming:'wave',
-    celebrate:'blank'
+    dictating:'wave', streaming:'wave',
+    progress:'progress', loading:'progress', uploading:'upload', sending:'upload',
+    celebrate:'blank', dizzy:'cross',
+    orbit:'', bouncing:'', turntable:'', humming:'', calm:''
   };
   function applyExpression(name) {
     const e = EXPR[name] || EXPR.idle;
@@ -268,33 +282,40 @@
     spinCharge = 0; blink = null; dizzyUntil = now + DIZZY_MS; shakeUntil = 0; wakingUntil = 0;
     setMood('dizzy');
     playExpression('blocked', 420);
-    setTimeout(() => { if (orbWrap && orbWrap.dataset.mood === 'dizzy') playExpression('dizzy', DIZZY_MS - 420); }, 420);
+    // 头晕：dizzy(X眼) / confused 随机二选一
+    const pick = Math.random() < .5 ? 'dizzy' : 'confused';
+    setTimeout(() => { if (orbWrap && orbWrap.dataset.mood === 'dizzy') playExpression(pick, DIZZY_MS - 420); }, 420);
   }
 
   /* ---------- 场景轮换（照搬，桌面无 modal，简化） ---------- */
   setInterval(() => {
     const now = performance.now();
-    if (now < holdingUntil) return;
+    if (now < holdingUntil || now < sceneLockUntil) return;
     if (orbWrap && /^(bored|dizzy|shake|waking|celebrate|focused)$/.test(orbWrap.dataset.mood)) return;
     if (scene === 'arrival') { applyExpression(drawFrom(ARRIVAL_POOL, 'arrival')); holdingUntil = now + 2400 + rand01() * 1400; }
     else { applyExpression(drawFrom(IDLE_POOL, 'idle')); holdingUntil = now + 2800 + rand01() * 2600; }
   }, 900);
 
-  /* ---------- 情绪状态机（照搬 + 认真态） ---------- */
+  /* ---------- 情绪状态机（逐帧照搬 grokbot 状态机 + 认真态） ----------
+     5min 负面情绪随机 / 30min 待机 / 35min 睡眠 / 摇醒 waking→idle 1.6s */
+  const T_BORED = 5*60*1000, T_STANDBY = 30*60*1000, T_SLEEP = 35*60*1000;
+  function applyMoodExpression(name) { playExpression(BORED_EYE[name] || name, 1e9); }
   setInterval(() => {
     if (!orbWrap) return;
     const mood = orbWrap.dataset.mood;
     if (mood === 'focused') return;                    // 认真态由 front-state 控制，锁定
-    const now = performance.now();
+    const now = performance.now(), away = now - lastInteraction;
     if (mood === 'dizzy' && now >= dizzyUntil) { setMood('shake'); shakeUntil = now + SHAKE_MS; playExpression('shake', SHAKE_MS); return; }
     if (mood === 'shake') { if (now >= shakeUntil) { setMood('waking'); wakingUntil = now + WAKING_MS; playExpression('waking', WAKING_MS); scene = 'idle'; } return; }
     if (mood === 'waking') {
-      if (now >= wakingUntil && now - lastInteraction > 12000) { setMood('bored'); playExpression(drawFrom(BORED_POOL, 'bored'), 1e9); }
-      else if (now >= wakingUntil) { setMood('happy'); holdingUntil = now + 600; }
+      if (now >= wakingUntil) { setMood('happy'); scene = 'idle'; applyExpression('surprised'); holdingUntil = now + 1600; setTimeout(()=>{ if(orbWrap && orbWrap.dataset.mood==='happy') applyExpression('idle'); },1600); }
       return;
     }
     if (now < dizzyUntil) return;
-    if (now - lastInteraction > 12000 && mood !== 'bored') { setMood('bored'); playExpression(drawFrom(BORED_POOL, 'bored'), 1e9); }
+    if (away >= T_SLEEP && mood !== 'sleeping') { setMood('sleeping'); applyExpression('sleeping'); return; }
+    if (away >= T_STANDBY && mood !== 'standby') { setMood('standby'); applyExpression('idle'); return; }
+    if (away >= T_BORED && mood !== 'bored') { setMood('bored'); applyMoodExpression(drawFrom(BORED_POOL, 'bored')); return; }
+    if (away < T_BORED && mood === 'bored') { setMood('happy'); scene = 'arrival'; holdingUntil = now + 600; }
   }, 700);
 
   /* ---------- 自然眨眼（照搬） ---------- */
@@ -390,10 +411,19 @@
       if (key) {
         if (key === 'serious') key = 'focused';
         // 场景名 → 具体表情；也允许直接传表情名
-        const name = SCENE_EXPR[key] || (EXPR[key] ? key : null) || key;
+        let name = SCENE_EXPR[key] || (EXPR[key] ? key : null) || key;
+        if (key === 'dizzy' || name === 'dizzy') name = Math.random() < .5 ? 'dizzy' : 'confused'; // 随机二选一
         setMood(isSequenceLocked() ? orbWrap.dataset.mood : 'happy');
         playExpression(name, hold);
+        sceneLockUntil = performance.now() + hold;
+        lastInteraction = performance.now();
       }
+    });
+    /* 球体颜色切换：白球 ↔ 黑球（符号色随球色反转） */
+    api.on('pet:ball-color', (data) => {
+      const dark = (typeof data === 'object' && data) ? !!data.dark : !!data;
+      if (!orbWrap) return;
+      if (dark) orbWrap.dataset.ball = 'dark'; else delete orbWrap.dataset.ball;
     });
   }
 
