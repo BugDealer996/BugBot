@@ -289,15 +289,32 @@
     });
   }
 
-  function viewFace(){ const t=T(); const moods=[['faceHappy','happy'],['faceThink','thinking'],['faceDizzy','dizzy'],['faceSurprise','surprised'],['faceSleep','sleepy'],['faceLove','loving']];
-    return head(t.faceT,t.faceSub)+'<div class="demo-face__grid">'+moods.map(m=>'<button class="demo-face__btn" data-mood="'+m[1]+'">'+esc(t[m[0]])+'</button>').join('')+'</div><p class="demo-face__hint">'+esc(t.faceHint)+'</p>'; }
+  const FACE_LINE={zh:{happy:'嘿嘿～',thinking:'让我想想…',dizzy:'转晕啦～',surprised:'哇！',sleepy:'困…',loving:'最喜欢你了 ♥'},en:{happy:'Yay~',thinking:'Let me think…',dizzy:'So dizzy~',surprised:'Wow!',sleepy:'Sleepy…',loving:'Love you ♥'}};
+  function viewFace(){
+    const t=T();
+    const moods=[['faceHappy','happy'],['faceThink','thinking'],['faceDizzy','dizzy'],['faceSurprise','surprised'],['faceSleep','sleepy'],['faceLove','loving']];
+    return head(t.faceT,t.faceSub)+
+      '<div class="demo-face__stage">'+
+        '<div class="demo-face__bot" data-mood="happy"><span class="df-eye df-eye--l"></span><span class="df-eye df-eye--r"></span></div>'+
+        '<div class="demo-face__status"><b data-face-name>'+esc(t.faceHappy)+'</b><span data-face-line>'+esc((FACE_LINE[lang()]||FACE_LINE.zh).happy)+'</span></div>'+
+      '</div>'+
+      '<div class="demo-face__grid">'+moods.map(m=>
+        '<button class="demo-face__btn'+(m[1]==='happy'?' is-active':'')+'" data-mood="'+m[1]+'" data-label="'+esc(t[m[0]])+'">'+esc(t[m[0]])+'</button>'
+      ).join('')+'</div>'+
+      '<p class="demo-face__hint">'+esc(t.faceHint)+'</p>';
+  }
   function initFace(body){
+    const bot=$('.demo-face__bot',body), nameEl=$('[data-face-name]',body), lineEl=$('[data-face-line]',body);
     $$('.demo-face__btn',body).forEach(b=>b.addEventListener('click',()=>{
       const mood=b.dataset.mood;
+      $$('.demo-face__btn',body).forEach(x=>x.classList.toggle('is-active',x===b));
+      bot.dataset.mood=mood;
+      nameEl.textContent=b.dataset.label;
+      const line=(FACE_LINE[lang()]||FACE_LINE.zh)[mood]||'～';
+      lineEl.textContent=line;
       if(fx().expression) fx().expression(mood,2600);
       else if(fx().celebrate) fx().celebrate();
-      const sayMap={happy:'嘿嘿～',thinking:'让我想想…',dizzy:'转晕啦～',surprised:'哇！',sleepy:'困…',loving:'最喜欢你了 ♥'};
-      say(lang()==='zh'?(sayMap[mood]||'～'):mood);
+      say(line);
     }));
   }
 
@@ -326,7 +343,17 @@
     // 语言切换时重绘已打开的菜单/面板标题
     const origToggle=window.__bugbotI18n && window.__bugbotI18n.toggle;
     document.getElementById('langBtn').addEventListener('click',()=>{
-      setTimeout(()=>{ if($('#demo-menu').classList.contains('is-open'))renderMenu(); },80);
+      setTimeout(()=>{
+        if($('#demo-menu').classList.contains('is-open'))renderMenu();
+        // 表情面板开着时刷新预览文案与按钮标签
+        const modal=$('#demo-modal');
+        if(modal && modal.classList.contains('is-open') && $('.demo-face__bot',modal)){
+          const body=$('.demo-modal__body',modal), t=T();
+          $$('.demo-face__btn',body).forEach(b=>{ b.textContent=t[b.dataset.mood==='happy'?'faceHappy':b.dataset.mood==='thinking'?'faceThink':b.dataset.mood==='dizzy'?'faceDizzy':b.dataset.mood==='surprised'?'faceSurprise':b.dataset.mood==='sleepy'?'faceSleep':'faceLove']; });
+          const mood=$('.demo-face__bot',body).dataset.mood;
+          $('[data-face-line]',body).textContent=(FACE_LINE[lang()]||FACE_LINE.zh)[mood]||'～';
+        }
+      },80);
     });
   }
 
