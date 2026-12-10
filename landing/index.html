@@ -25,17 +25,32 @@
         <feComposite in="orbSpec" in2="d" operator="in" result="orbSpecMask" />
         <feBlend in="d" in2="orbSpecMask" mode="screen" />
       </filter>
-      <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
-        <stop offset="0%" stop-color="#ffffff" />
-        <stop offset="42%" stop-color="#f4f6fb" stop-opacity="0.96" />
-        <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
-        <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
+      <radialGradient id="orb-body" cx="30%" cy="23%" r="82%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98" />
+        <stop offset="26%" stop-color="#f7f9fd" stop-opacity="0.97" />
+        <stop offset="52%" stop-color="#e8eef8" stop-opacity="0.94" />
+        <stop offset="76%" stop-color="#d0dbee" stop-opacity="0.90" />
+        <stop offset="93%" stop-color="#b7c6e0" stop-opacity="0.86" />
+        <stop offset="100%" stop-color="#a9b9d6" stop-opacity="0.78" />
       </radialGradient>
-      <radialGradient id="orb-body-dark" cx="32%" cy="26%" r="78%">
-        <stop offset="0%" stop-color="#3b4356" />
-        <stop offset="42%" stop-color="#232a3a" stop-opacity="0.98" />
-        <stop offset="72%" stop-color="#141a28" stop-opacity="0.85" />
-        <stop offset="100%" stop-color="#0a0d16" stop-opacity="0" />
+      <!-- 白色透明玻璃：顶部高光 + 底部内反射，让白球拥有黑球同款立体通透感 -->
+      <radialGradient id="orb-sheen" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+        <stop offset="55%" stop-color="#ffffff" stop-opacity="0.35" />
+        <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="orb-rim" x1="0" y1="0" x2="0.6" y2="1">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9" />
+        <stop offset="45%" stop-color="#c3d0e6" stop-opacity="0.35" />
+        <stop offset="100%" stop-color="#8fa3c6" stop-opacity="0.65" />
+      </linearGradient>
+      <radialGradient id="orb-body-dark" cx="30%" cy="23%" r="82%">
+        <stop offset="0%" stop-color="#4a5468" stop-opacity="0.94" />
+        <stop offset="26%" stop-color="#303a4e" stop-opacity="0.96" />
+        <stop offset="52%" stop-color="#1d2536" stop-opacity="0.94" />
+        <stop offset="76%" stop-color="#111827" stop-opacity="0.90" />
+        <stop offset="93%" stop-color="#0a0f1c" stop-opacity="0.86" />
+        <stop offset="100%" stop-color="#080c17" stop-opacity="0.78" />
       </radialGradient>
       <radialGradient id="eye-fill" cx="42%" cy="30%" r="76%">
         <stop offset="0%" stop-color="#303a4f" />
@@ -44,6 +59,9 @@
       </radialGradient>
       <clipPath id="eye-clip-l"><ellipse id="eye-clip-ell-l" cx="158" cy="170" rx="30" ry="38" /></clipPath>
       <clipPath id="eye-clip-r"><ellipse id="eye-clip-ell-r" cx="262" cy="170" rx="30" ry="38" /></clipPath>
+      <!-- 认证眼形的瞳孔裁剪：path 由 JS 同步眼形，瞳孔被限制在眼形内 -->
+      <clipPath id="eye-art-clip-l"><path id="eye-art-clippath-l" /></clipPath>
+      <clipPath id="eye-art-clip-r"><path id="eye-art-clippath-r" /></clipPath>
     </defs>
   </svg>
 
@@ -54,6 +72,7 @@
     </a>
     <nav>
       <a href="#features" data-i18n="navFeatures">功能</a>
+      <a href="#lab" data-i18n="navLab">表情</a>
       <a href="#how" data-i18n="navHow">玩法</a>
       <a href="#get" data-i18n="navGet">下载</a>
       <button class="lang" id="langBtn" type="button" title="Switch language">EN</button>
@@ -64,7 +83,7 @@
     <!-- HERO -->
     <section class="hero shell" id="top">
       <div class="hero-copy">
-        <p class="kicker"><span class="pulse"></span><span data-i18n="kicker">本地优先 · 中英双语 · 你的小搭档</span></p>
+        <p class="kicker"><span class="pulse"></span><span class="kicker-type" id="kickerType">本地优先 · 中英双语 · 你的小搭档</span><span class="caret" aria-hidden="true"></span></p>
         <h1 data-i18n-html="heroTitle">桌面上，<br /><em>养一只小机器人。</em></h1>
         <p class="lede" data-i18n-html="heroLede">它能聊天、能传文件、能帮你把文字收拾干净。<br />你不用它的时候，它会自己找乐子等你回来。</p>
         <div class="cta-row">
@@ -79,6 +98,12 @@
         <div class="orb-wrap" id="orbWrap">
           <svg class="hero-orb" id="heroBot" viewBox="0 0 420 420" role="img" aria-label="BugBot">
             <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
+            <!-- 白色透明玻璃层：边缘高光 + 顶部反光 + 底部内反射（黑球同款质感） -->
+            <g class="orb-glass">
+              <circle cx="210" cy="210" r="156" fill="none" stroke="url(#orb-rim)" stroke-width="2.5" />
+              <ellipse class="orb-sheen" cx="164" cy="128" rx="86" ry="50" fill="url(#orb-sheen)" transform="rotate(-32 164 128)" />
+              <ellipse class="orb-bounce" cx="214" cy="330" rx="70" ry="20" fill="url(#orb-sheen)" opacity="0.28" />
+            </g>
             <g class="eyes">
               <g class="eye eye-l">
                 <g class="eye-look">
@@ -89,6 +114,8 @@
                     </g>
                   </g>
                   <ellipse class="eye-rim" id="eye-rim-l" cx="158" cy="170" rx="30" ry="38" />
+                  <path class="eye-art" id="eye-art-l" fill="url(#eye-fill)" />
+                  <g class="art-pupil-group" clip-path="url(#eye-art-clip-l)"><rect class="art-pupil" id="art-pupil-l" x="150" y="148" width="13" height="30" rx="6.5" /></g>
                 </g>
               </g>
               <g class="eye eye-r">
@@ -100,6 +127,8 @@
                     </g>
                   </g>
                   <ellipse class="eye-rim" id="eye-rim-r" cx="262" cy="170" rx="30" ry="38" />
+                  <path class="eye-art" id="eye-art-r" fill="url(#eye-fill)" />
+                  <g class="art-pupil-group" clip-path="url(#eye-art-clip-r)"><rect class="art-pupil" id="art-pupil-r" x="254" y="148" width="13" height="30" rx="6.5" /></g>
                 </g>
               </g>
             </g>
@@ -125,9 +154,7 @@
           <canvas class="orb-3d-canvas" id="orb3d" width="840" height="840" aria-hidden="true"></canvas>
         </div>
         <div class="speech" id="speech">点点我呀～</div>
-        <div class="stage-tools">
-          <button class="ball-toggle" id="ballToggle" type="button" title="切换球体颜色 / Toggle ball color" aria-label="切换球体颜色"><span class="ball-toggle__dot"></span><span id="ballToggleLabel">白球</span></button>
-        </div>
+        <div class="mood-badge" id="moodBadge" aria-live="polite"><span class="mood-badge__dot"></span><span id="moodBadgeText">开心</span></div>
         <div class="stage-hint" data-i18n="stageHint">动动鼠标，它会看着你 · 拖动它试试</div>
       </div>
     </section>
@@ -139,6 +166,45 @@
         <h2 data-i18n-html="featTitle">一身小本事，<br />都藏在这一只里。</h2>
       </div>
       <div class="cards" id="cards"></div>
+    </section>
+
+    <!-- SCENE LAB -->
+    <section class="section shell lab" id="lab">
+      <div class="sec-head">
+        <p class="eyebrow">02 — <span data-i18n="labEyebrow">它的小情绪</span></p>
+        <h2 data-i18n-html="labTitle">戳戳这些场景，<br />看它变成什么样。</h2>
+        <p class="lab__lead" data-i18n="labLead">每件事，它都有不同的表情。点一个试试。</p>
+      </div>
+      <div class="lab__grid" id="labGrid"></div>
+      <div class="lab__stage">
+        <div class="lab__bot-wrap" id="labBotWrap">
+          <div class="lab__bot" id="labBot">
+            <svg class="lab__svg" viewBox="0 0 420 420" aria-hidden="true">
+              <defs>
+                <radialGradient id="lab-orb" cx="30%" cy="23%" r="82%">
+                  <stop offset="0%" stop-color="#fff" /><stop offset="52%" stop-color="#e8eef8" /><stop offset="100%" stop-color="#a9b9d6" />
+                </radialGradient>
+                <clipPath id="lab-clip-l"><path id="lab-clip-l-p" /></clipPath>
+                <clipPath id="lab-clip-r"><path id="lab-clip-r-p" /></clipPath>
+              </defs>
+              <circle cx="210" cy="210" r="158" fill="url(#lab-orb)" />
+              <g class="lab__eyes">
+                <path class="lab__eye-art" id="lab-eye-l" fill="#171e2d" />
+                <g clip-path="url(#lab-clip-l)"><rect class="lab__pupil" id="lab-pupil-l" rx="7" /></g>
+                <path class="lab__eye-art" id="lab-eye-r" fill="#171e2d" />
+                <g clip-path="url(#lab-clip-r)"><rect class="lab__pupil" id="lab-pupil-r" rx="7" /></g>
+              </g>
+            </svg>
+            <span class="lab__fx" id="labFx"></span>
+          </div>
+        </div>
+        <div class="lab__readout">
+          <span class="lab__scene" id="labScene" data-i18n="labDefaultScene">现在 · 发呆</span>
+          <strong class="lab__mood" id="labMood">idle</strong>
+          <p class="lab__desc" id="labDesc" data-i18n="labDefaultDesc">点上面的场景卡片，我会立刻变给你看。</p>
+        </div>
+      </div>
+      <p class="lab__tip" data-i18n="labTip">小提示：在真实的桌面版里，这些表情会在对应场景自动出现。</p>
     </section>
 
     <!-- HOW -->
@@ -170,6 +236,7 @@
     <p data-i18n="footNote">本地优先 · MIT 开源 · Made by BugDealer996</p>
   </footer>
 
+  <script src="grok-eyes.js"></script>
   <script src="app.js"></script>
   <script src="bugbot.js"></script>
   <script src="demo.js"></script>
