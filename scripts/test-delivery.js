@@ -237,6 +237,53 @@ async function blackBox(browser, base, errors) {
     }
   });
 
+  await check('黑盒', 'BugBot 层压在卡片上方，舞台不拦截卡片点击', async () => {
+    const v = await page.evaluate(() => ({
+      heroZ: Number(getComputedStyle(document.querySelector('.hero')).zIndex) || 0,
+      sectionZ: Number(getComputedStyle(document.querySelector('#features')).zIndex) || 0,
+      stageEvents: getComputedStyle(document.querySelector('.hero-stage')).pointerEvents,
+      orbEvents: getComputedStyle(document.querySelector('#orbWrap')).pointerEvents
+    }));
+    assert.ok(v.heroZ > v.sectionZ, 'hero 层级应高于后续功能区');
+    assert.equal(v.stageEvents, 'none', '舞台容器不应拦截卡片点击');
+    assert.equal(v.orbEvents, 'auto', '机器人本体必须可点击');
+  });
+
+  await check('黑盒', '05 导出卡片打开演示面板，不放彩带也不变黑庆祝', async () => {
+    await page.evaluate(() => {
+      window.__confettiCalls = 0;
+      delete document.querySelector('#orbWrap').dataset.spinning; // 清掉上一项实验室庆祝残留
+      const f = window.__bugbotFx;
+      if (f && f.confetti && !f.__wrapped) {
+        const orig = f.confetti;
+        f.confetti = function () { window.__confettiCalls++; return orig.apply(this, arguments); };
+        f.__wrapped = true;
+      }
+      document.querySelector('.card--clickable[data-feature="download"]').click();
+    });
+    await sleep(160);
+    const v = await page.evaluate(() => ({
+      open: !!document.querySelector('#demo-modal.is-open'),
+      confetti: window.__confettiCalls,
+      spinning: document.querySelector('#orbWrap').dataset.spinning,
+      hasForm: !!document.querySelector('#demo-dl-run')
+    }));
+    assert.equal(v.open, true, '卡片应打开导出演示面板');
+    assert.equal(v.hasForm, true, '面板应包含导出演示控件');
+    assert.equal(v.confetti, 0, '功能卡片不应触发彩带');
+    assert.equal(v.spinning, undefined, '功能卡片不应触发庆祝转圈');
+    await page.evaluate(() => window.__bugbotDemo.closeModal());
+  });
+
+  await check('黑盒', '扫码传文件面板使用真实 Feed 服务', async () => {
+    await page.evaluate(() => window.__bugbotDemo.openModal('qr'));
+    await sleep(90);
+    const feed = await page.evaluate(() => document.querySelector('#demo-qr-box').dataset.feed || '');
+    assert.ok(feed.includes('scan-drop-gone.app.workbuddy.host'), '二维码应指向 Feed 服务，实为 ' + feed);
+    assert.ok(feed.includes('sharecode='), 'Feed 链接缺少 sharecode');
+    await page.evaluate(() => window.__bugbotDemo.closeModal());
+  });
+
   await check('黑盒', '浏览器运行期间无 JS 错误', () => {
     assert.deepEqual(errors, [], '控制台错误：' + errors.join(' | '));
   });
@@ -289,15 +336,24 @@ async function caseTests(browser, base, errors) {
     assert.ok(seen.has('grok-dizzy') || seen.has('grok-confused'), '未出现 X 眼循环：' + [...seen]);
   });
 
-  await check('案例', '庆祝结束回到正常有表情状态', async () => {
-    await page.evaluate(() => window.__bugbotFx.celebrate());
-    await sleep(150);
-    assert.equal(await page.evaluate(() => document.querySelector('#orbWrap').dataset.spinning), 'true');
-    await sleep(3300);
-    const v = await page.evaluate(() => ({ spin: document.querySelector('#orbWrap').dataset.spinning, fx: document.querySelector('#orbWrap').dataset.fx, eye: document.querySelector('#orbWrap').dataset.eyeart }));
-    assert.equal(v.spin, undefined); assert.equal(v.fx, undefined);
-    assert.ok(v.eye && v.eye.startsWith('grok-'), '庆祝后未恢复表情');
-  });
+    await check('案例', '庆祝是本体转圈（不藏球/不变黑），结束回到正常有表情状态', async () => {
+      await page.evaluate(() => window.__bugbotFx.celebrate());
+      await sleep(150);
+      const mid = await page.evaluate(() => ({
+        spin: document.querySelector('#orbWrap').dataset.spinning,
+        ballOpacity: getComputedStyle(document.querySelector('#orbWrap .hero-orb')).opacity,
+        canvasOpacity: getComputedStyle(document.querySelector('#orbWrap .orb-3d-canvas')).opacity,
+        eye: document.querySelector('#orbWrap').dataset.eyeart
+      }));
+      assert.equal(mid.spin, 'true');
+      assert.equal(mid.ballOpacity, '1', '庆祝时不能藏球');
+      assert.equal(mid.canvasOpacity, '0', '庆祝时不能切黑圆 Canvas');
+      assert.ok(mid.eye && mid.eye.startsWith('grok-'), '庆祝时应保留认证眼形');
+      await sleep(3300);
+      const v = await page.evaluate(() => ({ spin: document.querySelector('#orbWrap').dataset.spinning, fx: document.querySelector('#orbWrap').dataset.fx, eye: document.querySelector('#orbWrap').dataset.eyeart }));
+      assert.equal(v.spin, undefined); assert.equal(v.fx, undefined);
+      assert.ok(v.eye && v.eye.startsWith('grok-'), '庆祝后未恢复表情');
+    });
 
   await check('案例', '黑球场景：纯黑圆身体 + 白色挖洞眼睛（grok 深色态）', async () => {
     await page.evaluate(() => window.__bugbotFx.setBallColor(true));
@@ -364,7 +420,7 @@ async function performanceTests(browser, base, errors) {
   await check('性能', '静态资源总体积合理', () => {
     let total = 0;
     for (const f of ['landing/index.html','landing/styles.css','landing/app.js','landing/demo.js',
-                     'landing/bugbot.js','landing/bugbot-core.js','landing/grok-eyes.js']) {
+                     'landing/bugbot.js','landing/bugbot-core.js','landing/grok-eyes.js','landing/spark.js','landing/qrcode.js']) {
       total += fs.statSync(path.join(ROOT, f)).size;
     }
     assert.ok(total < 2 * 1024 * 1024, '资源体积过大');
