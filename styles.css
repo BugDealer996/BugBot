@@ -71,6 +71,23 @@ h1 em { font-style: normal; color: var(--muted); }
 .svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .orb-wrap { position: relative; width: 300px; height: 300px; display: grid; place-items: center; will-change: transform; filter: drop-shadow(0 24px 34px rgba(71,89,140,0.16)); cursor: grab; }
 .hero-orb { width: 100%; height: 100%; overflow: visible; user-select: none; }
+/* 球体配色：--sym-ink 是装饰符号颜色，与球体颜色相反（白球→黑符号，黑球→白符号） */
+.orb-wrap { --sym-ink: #171e2d; --pupil-ink: #fff; }
+.orb-wrap[data-ball="dark"] { --sym-ink: #ffffff; --pupil-ink: #0a0d16; }
+.orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { fill: url(#orb-body-dark); }
+.orb-wrap[data-ball="dark"] .eyeball { fill: #f4f6fb; }
+.orb-wrap[data-ball="dark"] .eye-rim { stroke: rgba(255,255,255,.55); }
+.orb-wrap[data-ball="dark"] .pupil-white { fill: #0a0d16; }
+.halo { transition: background .3s ease, opacity .2s ease; }
+/* 纯符号装饰态：连光晕一起隐藏，画面只剩符号 */
+.hero-stage:has(.orb-wrap[data-fx="dots"]) .halo,
+.hero-stage:has(.orb-wrap[data-fx="radar"]) .halo,
+.hero-stage:has(.orb-wrap[data-fx="bang"]) .halo,
+.hero-stage:has(.orb-wrap[data-fx="wave"]) .halo,
+.hero-stage:has(.orb-wrap[data-fx="progress"]) .halo,
+.hero-stage:has(.orb-wrap[data-fx="upload"]) .halo { opacity: 0; }
+.orb-wrap[data-ball="dark"] ~ .halo,
+.hero-stage:has(.orb-wrap[data-ball="dark"]) .halo { background: radial-gradient(circle, #2a3344 0%, rgba(42,51,68,0) 70%); }
 .orb-3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .18s ease; z-index: 2; }
 .orb-wrap[data-spinning="true"] .hero-orb { opacity: 0; }
 .orb-wrap[data-spinning="true"] .orb-3d-canvas { opacity: 1; }
@@ -89,29 +106,53 @@ h1 em { font-style: normal; color: var(--muted); }
 .star:nth-child(2) path { fill: #ffd45c; }
 @keyframes starSpin { to { transform: rotate(360deg); } }
 
-/* 表情装饰层（逐帧学习 grokbot 的标志性形态） */
+/* 表情装饰层（逐帧学习 grokbot.yin.wiki）
+   规则：装饰态隐藏球体与眼睛，只保留符号；符号颜色与球体颜色相反。 */
 .fx-layer { pointer-events: none; }
 .fx-layer > g { opacity: 0; transition: opacity .16s ease; }
-.orb-wrap[data-fx="dots"]   #fxDots,
-.orb-wrap[data-fx="radar"]  #fxRadar,
-.orb-wrap[data-fx="bang"]   #fxBang,
-.orb-wrap[data-fx="wave"]   #fxWave,
-.orb-wrap[data-fx="blank"]  #fxBlank { opacity: 1; }
-/* 装饰态出现时隐藏原生眼睛 */
-.orb-wrap[data-fx] .eyes { transition: opacity .16s ease; }
-.orb-wrap[data-fx="dots"] .eyes,
-.orb-wrap[data-fx="radar"] .eyes,
-.orb-wrap[data-fx="bang"] .eyes,
-.orb-wrap[data-fx="wave"] .eyes,
-.orb-wrap[data-fx="blank"] .eyes { opacity: 0; }
-.fx-dots circle { fill: #8b94a6; }
-.fx-dots circle:nth-child(1) { opacity: .55; }
-.fx-dots circle:nth-child(2) { opacity: .75; }
+.orb-wrap[data-fx="dots"]    #fxDots,
+.orb-wrap[data-fx="radar"]   #fxRadar,
+.orb-wrap[data-fx="bang"]    #fxBang,
+.orb-wrap[data-fx="wave"]    #fxWave,
+.orb-wrap[data-fx="progress"] #fxProgress,
+.orb-wrap[data-fx="upload"]  #fxUpload,
+.orb-wrap[data-fx="cross"]   #fxCross,
+.orb-wrap[data-fx="blank"]   #fxBlank { opacity: 1; }
+/* 纯符号装饰：隐藏原生眼睛与液态球身，只留符号 */
+.orb-wrap[data-fx="dots"] .eyes, .orb-wrap[data-fx="radar"] .eyes,
+.orb-wrap[data-fx="bang"] .eyes, .orb-wrap[data-fx="wave"] .eyes,
+.orb-wrap[data-fx="progress"] .eyes, .orb-wrap[data-fx="upload"] .eyes,
+.orb-wrap[data-fx="cross"] .eyes, .orb-wrap[data-fx="blank"] .eyes { opacity: 0 !important; }
+.orb-wrap[data-fx="dots"] > svg.hero-orb > circle:first-child,
+.orb-wrap[data-fx="radar"] > svg.hero-orb > circle:first-child,
+.orb-wrap[data-fx="bang"] > svg.hero-orb > circle:first-child,
+.orb-wrap[data-fx="wave"] > svg.hero-orb > circle:first-child,
+.orb-wrap[data-fx="progress"] > svg.hero-orb > circle:first-child,
+.orb-wrap[data-fx="upload"] > svg.hero-orb > circle:first-child { opacity: 0; transition: opacity .16s ease; }
+/* 所有装饰符号统一使用 --sym-ink（白球→黑符号，黑球→白符号） */
+.fx-dots circle { fill: var(--sym-ink); }
+.fx-dots circle:nth-child(1) { opacity: .45; }
+.fx-dots circle:nth-child(2) { opacity: .7; }
 .fx-dots circle:nth-child(3) { opacity: 1; }
-.fx-radar circle { fill: none; stroke: #fff; stroke-width: 3; opacity: .35; }
-.fx-radar .fx-radar-core { fill: #fff; stroke: none; opacity: .95; }
-.fx-bang rect, .fx-bang circle { fill: #fff; }
-.fx-wave path { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; }
+.fx-radar circle { fill: none; stroke: var(--sym-ink); stroke-width: 4; opacity: .4; }
+.fx-radar .fx-radar-core { fill: var(--sym-ink); stroke: none; opacity: 1; }
+.fx-bang rect, .fx-bang circle { fill: var(--sym-ink); }
+.fx-wave path { fill: none; stroke: var(--sym-ink); stroke-width: 8; stroke-linecap: round; }
+.fx-progress-track { fill: none; stroke: var(--sym-ink); stroke-width: 9; opacity: .16; }
+.fx-progress-arc { fill: none; stroke: var(--sym-ink); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 289; stroke-dashoffset: 92; transform-box: view-box; transform-origin: 210px 210px; animation: fxProgress 1.5s linear infinite; }
+@keyframes fxProgress { to { transform: rotate(360deg); } }
+.fx-upload circle { fill: var(--sym-ink); }
+.fx-upload circle:nth-child(1) { opacity: .45; }
+.fx-upload circle:nth-child(2) { opacity: .7; }
+.fx-upload circle:nth-child(3) { opacity: 1; }
+.fx-cross path { fill: none; stroke: var(--sym-ink); stroke-width: 8; stroke-linecap: round; }
+/* 球体切换按钮 */
+.stage-tools { position: absolute; right: 18px; bottom: 18px; z-index: 6; }
+.ball-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 6px 7px; border: 1px solid var(--line); background: rgba(255,255,255,.86); border-radius: 999px; font-size: 11px; color: var(--muted); cursor: pointer; transition: background .14s, transform .14s; }
+.ball-toggle:hover { background: #fff; transform: translateY(-1px); }
+.ball-toggle__dot { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff, #dfe5f0); border: 1px solid #cfd8e8; box-shadow: inset 0 0 0 1px rgba(255,255,255,.7); }
+.orb-wrap[data-ball="dark"] ~ .stage-tools .ball-toggle__dot { background: radial-gradient(circle at 32% 28%, #3b4356, #0a0d16); border-color: #1a2130; }
+[data-scheme="dark"] .ball-toggle { background: rgba(30,36,48,.86); color: #c8d0dd; }
 
 /* 彩纸特效 */
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9998; }
