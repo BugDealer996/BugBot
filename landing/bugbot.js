@@ -111,18 +111,8 @@
         : TIMING.BLINK_ACTIVE_MIN + Math.random() * TIMING.BLINK_ACTIVE_SPAN);
   })();
 
-  /* ---------- 庆祝球：用户选定的纯黑圆（无眼睛/纹理/高光） ---------- */
-  const c3 = $('#orb3d'), x3 = c3 ? c3.getContext('2d') : null;
-  function draw3D(sp) {
-    if (!x3 || !c3) return;
-    const W = c3.width, H = c3.height, cx = W / 2, cy = H / 2, R = W * 0.376;
-    x3.clearRect(0, 0, W, H);
-    const pulse = 1 + Math.sin(sp * Math.PI * 4) * 0.05;
-    const floatY = Math.sin(sp * Math.PI * 2) * R * 0.04;
-    x3.beginPath(); x3.arc(cx, cy + floatY, R * pulse, 0, Math.PI * 2);
-    x3.fillStyle = '#0a0d16'; x3.fill();
-  }
   let celebrateFrom = 0;
+  // 庆祝 = 本体带表情转两圈；不藏球、不切黑圆、不换 Canvas
   function celebrate() {
     if (reduced) return;
     setMood('celebrate'); playExpression('celebrate', CELEBRATE_MS + 400);
@@ -130,7 +120,6 @@
     say(line('celebrate'));
     setTimeout(() => {
       celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy');
-      // 庆祝转圈结束：直接落到一个有表情的姿态，别露出 blank 那个纯黑圆
       delete orbWrap.dataset.fx;
       applyExpression('happy'); holdingUntil = performance.now() + 1400;
     }, CELEBRATE_MS);
@@ -343,11 +332,16 @@
     let wobble=0, shakeX=0;
     if (now<dizzyUntil) wobble=Math.sin(t*16)*4.5;
     else if (orbWrap.dataset.mood==='shake') { const p=clamp((shakeUntil-now)/SHAKE_MS,0,1); wobble=Math.sin(t*26)*15*p; shakeX=Math.sin(t*22)*26*p; }
-    if (celebrateFrom) { const sp=clamp((now-celebrateFrom)/CELEBRATE_MS,0,1); if (sp>=1) celebrateFrom=0; else { const e=sp<.5?4*sp*sp*sp:1-Math.pow(-2*sp+2,3)/2; draw3D(e); } }
+    let spinDeg = 0;
+    if (celebrateFrom) {
+      const sp = clamp((now - celebrateFrom) / CELEBRATE_MS, 0, 1);
+      if (sp >= 1) celebrateFrom = 0;
+      else { const e = sp < .5 ? 4*sp*sp*sp : 1-Math.pow(-2*sp+2,3)/2; spinDeg = e * 720; }
+    }
     const tx = orbWrap.dataset.tx || '';
     if (introScale < 1) introScale = Math.min(1, introScale + 0.035);
     const introS = introScale < 1 ? ` scale(${introScale.toFixed(3)})` : '';
-    orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble).toFixed(2)}deg)${introS}`;
+    orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble+spinDeg).toFixed(2)}deg)${introS}`;
     // eyes —— 渲染逻辑统一由 BugBotCore 提供，这里只算 gaze 参数
     const blinkF = blinker.step(now);
     const b = blinker.blink;
