@@ -149,8 +149,8 @@
   const SCENE_EXPR = Object.freeze({
     // 生活场景
     humming:    'calm',
-    notifying:  'surprised',
-    dragging:   'surprised',
+    notifying:  'notifying',  /* 认证 face 同为 surprised；差异由 POSE 体态体现 */
+    dragging:   'dragging',
     progress:   'progress',
     loading:    'progress',
     writing:    'writing',
@@ -191,9 +191,20 @@
     writing: 'bang', alerting: 'bang',
     dictating: 'wave', streaming: 'wave',
     progress: 'progress', loading: 'progress', uploading: 'upload', sending: 'upload',
-    dizzy: 'cross',
+    dizzy: '',
     celebrate: '', orbit: '', bouncing: '', turntable: '', humming: '', calm: ''
   });
+
+  /* ---------------- 体态动画参数（同一张脸，不同动作） ----------------
+     Grok 认证中 notifying / dragging 的 face 都是 surprised；
+     区别不在眼形，而在身体动作：通知是「抬头一惊 + 轻微上浮」，
+     拖拽是「顺着拖动方向侧倾 + 挤压 + 松手回弹」。
+     只放纯数据，弹簧插值交给两端平台层，保证桌面/网页表现一致。 */
+  const POSE = Object.freeze({
+    notifying: Object.freeze({ tilt: -8,  liftY: -10, scaleX: 1,     scaleY: 1.06, hold: 1100 }),
+    dragging:  Object.freeze({ tilt: 14,  liftY: 3,   scaleX: 1.05,  scaleY: 0.92, hold: 0 })
+  });
+  function poseFor(name) { return POSE[name] || null; }
 
   /* ---------------- 随机数与不重复抽牌 ---------------- */
   function createRng(seed) {
@@ -267,9 +278,7 @@
     if (key === 'serious') key = 'focused';
     var name = SCENE_EXPR[key] || (EXPR[key] ? key : null);
     if (!name) return null;
-    if (key === 'dizzy' || name === 'dizzy') {
-      name = Math.random() < 0.5 ? 'dizzy' : 'confused';
-    }
+    // 头晕只走一种表情，避免来回切换造成"专场"式闪烁
     return name;
   }
 
@@ -289,7 +298,13 @@
     var GE = eyes || root.GROK_EYES;
     if (!GE || typeof GE.get !== 'function') return null;
     var expr = name;
-    if (name === 'confused' || name === 'dizzy' || name === 'shake') {
+    if (name === 'dizzy') {
+      // 头晕固定为八字眼，配合 CSS 向内旋成蝴蝶结；不再闪回中性眼
+      expr = 'confused';
+    } else if (name === 'dragging' || name === 'notifying') {
+      // 两者沿用认证 surprised 眼形，差异只在 POSE 体态，不私改 SVG 路径
+      expr = 'surprised';
+    } else if (name === 'confused' || name === 'shake') {
       expr = Math.floor(now / 850) % 2 ? 'neutral' : 'confused';
     } else if (name === 'idle' || name === 'drowsy' || name === 'bored' || name === 'standby') {
       expr = Math.floor(now / 2600) % 4 === 1 ? 'squinted' : 'neutral';
@@ -377,6 +392,8 @@
     BORED_EYE: BORED_EYE,
     SCENE_EXPR: SCENE_EXPR,
     FX_MAP: FX_MAP,
+    POSE: POSE,
+    poseFor: poseFor,
     createRng: createRng,
     resolveSceneExpression: resolveSceneExpression,
     applyFx: applyFx,
