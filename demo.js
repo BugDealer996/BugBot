@@ -75,6 +75,17 @@
     }
   };
 
+  /* 线性图标：比文字符号更精致，统一 24 视框 */
+  const ICONS = {
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.5a7.6 7.6 0 0 1-8 7.6 8.5 8.5 0 0 1-3.4-.7L3.5 20l1.6-4.5a7.6 7.6 0 0 1-.6-4A8 8 0 0 1 12 4.5a8 8 0 0 1 8.5 7z"/></svg>',
+    clean: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z"/><path d="M18 15.5 19 18l2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/><path d="M4 20h6"/></svg>',
+    dup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11a8.5 8.5 0 1 1 2.6 6.1"/><path d="M3.5 5.5V11H9"/><path d="M12 8v4.5l3 1.8"/></svg>',
+    qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14.5h2.5v2.5H14zM19.5 14.5v2.5M14.5 20h2.5M19.5 19.5h1"/></svg>',
+    xml: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8.5 5-5 7 5 7m7-14 5 7-5 7M14 3l-4 18"/></svg>',
+    face: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 13.8c.9 1.6 2.2 2.4 3.8 2.4s2.9-.8 3.8-2.4"/><path d="M9.2 9.5h.02M14.8 9.5h.02" stroke-width="2.6"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11m0 0 4-4m-4 4-4-4"/><path d="M4.5 16.5v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/></svg>'
+  };
+
   const lang = () => (window.__bugbotI18n && window.__bugbotI18n.lang()) || 'zh';
   const T = () => I18N[lang()];
   const say = (s) => { if (typeof window.__bugbotSay === 'function') window.__bugbotSay(s); };
@@ -106,43 +117,59 @@
     document.addEventListener('keydown',(e)=>{ if(e.key==='Escape'){ closeModal(); hideMenu(); } });
   }
 
+  /* 每项独立配色：柔和底色 + 同色系图标，一眼分清本领 */
   const FEATURES = [
-    { id:'chat', ico:'✧', key:'mChat', desc:'mChatD' },
-    { id:'clean', ico:'✦', key:'mClean', desc:'mCleanD' },
-    { id:'dup', ico:'◈', key:'mDup', desc:'mDupD' },
-    { id:'qr', ico:'⇪', key:'mQr', desc:'mQrD' },
-    { id:'xml', ico:'{ }', key:'mXml', desc:'mXmlD' },
-    { id:'face', ico:'☺', key:'mFace', desc:'mFaceD' },
-    { id:'download', ico:'⤓', key:'mDownload', desc:'mDownloadD', accent:true }
+    { id:'chat',  key:'mChat',  desc:'mChatD',  color:'#6c63ff', wash:'#f1efff' },
+    { id:'clean', key:'mClean', desc:'mCleanD', color:'#0e9c8b', wash:'#e8f7f4' },
+    { id:'dup',   key:'mDup',   desc:'mDupD',   color:'#e07832', wash:'#fff2e8' },
+    { id:'qr',    key:'mQr',    desc:'mQrD',    color:'#3a78e8', wash:'#ebf2ff' },
+    { id:'xml',   key:'mXml',   desc:'mXmlD',   color:'#ce6196', wash:'#fdeef5' },
+    { id:'face',  key:'mFace',  desc:'mFaceD',  color:'#c98a1c', wash:'#fff6e5' }
   ];
 
   function renderMenu(){
     const t=T(), menu=$('#demo-menu');
     menu.innerHTML =
-      '<div class="demo-menu__head"><strong>'+esc(t.menuTitle)+'</strong><span>'+esc(t.menuSub)+'</span></div>'+
+      '<div class="demo-menu__top">'+
+        '<span class="demo-menu__avatar" aria-hidden="true"><i></i><i></i></span>'+
+        '<div class="demo-menu__ttl"><strong>'+esc(t.menuTitle)+'</strong><span>'+esc(t.menuSub)+'</span></div>'+
+        '<button class="demo-menu__x" data-dismiss aria-label="close">×</button>'+
+      '</div>'+
       '<div class="demo-menu__grid">'+FEATURES.map(f=>
-        '<button class="demo-menu__item'+(f.accent?' is-accent':'')+'" data-feature="'+f.id+'" role="menuitem">'+
-          '<span class="demo-menu__ico">'+f.ico+'</span>'+
+        '<button class="demo-menu__item" data-feature="'+f.id+'" role="menuitem" style="--tint:'+f.color+';--wash:'+f.wash+'">'+
+          '<span class="demo-menu__ico">'+ICONS[f.id]+'</span>'+
           '<span class="demo-menu__txt"><b>'+esc(t[f.key])+'</b><small>'+esc(t[f.desc])+'</small></span>'+
         '</button>').join('')+'</div>'+
+      '<button class="demo-menu__cta" data-feature="download">'+ICONS.download+'<span>'+esc(t.mDownload)+'</span><b>→</b></button>'+
       '<div class="demo-menu__foot">'+esc(t.demoOnly)+'</div>';
     $$('.demo-menu__item',menu).forEach(b=>b.addEventListener('click',()=>{
-      const id=b.dataset.feature; hideMenu();
-      if(id==='download'){ triggerDownload(); return; }
-      openModal(id);
+      hideMenu(); openModal(b.dataset.feature);
     }));
+    $('.demo-menu__cta',menu).addEventListener('click',()=>{ hideMenu(); triggerDownload(); });
+    $('.demo-menu__x',menu).addEventListener('click',hideMenu);
   }
 
   function showMenu(){
     ensureDom(); renderMenu();
     const menu=$('#demo-menu'), orb=$('#orbWrap')||$('#heroBot');
-    let x=innerWidth/2, y=innerHeight/2;
-    if(orb){ const r=orb.getBoundingClientRect(); x=r.left+r.width/2; y=r.top+r.height*0.5; }
+    const r = orb ? orb.getBoundingClientRect() : { left:innerWidth/2-150, top:innerHeight/2-150, width:300, height:300 };
+    const cx=r.left+r.width/2, cy=r.top+r.height/2;
     menu.classList.add('is-open');
-    const mw=menu.offsetWidth, mh=menu.offsetHeight;
-    let left=x-mw/2, top=y+40;
-    if(left<16)left=16; if(left+mw>innerWidth-16)left=innerWidth-mw-16;
-    if(top+mh>innerHeight-16) top=Math.max(16, y-mh-40);
+    const mw=menu.offsetWidth, mh=menu.offsetHeight, gap=20;
+    let left, top, arrow;
+    // 优先侧边展开，像桌宠弹出的菜单，不遮挡机器人
+    if(cx + r.width/2 + gap + mw <= innerWidth-16){
+      left=cx+r.width/2+gap; top=cy-mh/2; arrow='right';
+    } else if(cx - r.width/2 - gap - mw >= 16){
+      left=cx-r.width/2-gap-mw; top=cy-mh/2; arrow='left';
+    } else {
+      left=cx-mw/2; top=cy+r.height/2+gap; arrow='up';
+      if(top+mh>innerHeight-16){ top=cy-mh-r.height/2-gap; arrow='down'; }
+    }
+    left=Math.max(16,Math.min(left,innerWidth-mw-16));
+    top=Math.max(16,Math.min(top,innerHeight-mh-16));
+    menu.style.setProperty('--ax', Math.max(24,Math.min(mh-24,cy-top))+'px');
+    menu.dataset.arrow=arrow;
     menu.style.left=left+'px'; menu.style.top=top+'px';
     say(T().menuTitle);
   }
