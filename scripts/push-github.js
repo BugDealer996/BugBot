@@ -33,6 +33,7 @@ const MAIN_FILES = [
   'scripts/sync-core.js',
   'scripts/test-refactor.js',
   'scripts/test-delivery.js',
+  'scripts/check-download.js',
   'scripts/push-github.js'
 ];
 
