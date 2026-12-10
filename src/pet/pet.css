@@ -25,8 +25,9 @@ html, body {
   pointer-events: none; opacity: 0;
   transition: opacity 0.18s ease; z-index: 2;
 }
-.orb-wrap[data-spinning="true"] .hero-orb { opacity: 0; }
-.orb-wrap[data-spinning="true"] .orb-3d-canvas { opacity: 1; }
+/* 庆祝 = 本体带表情转圈，不再藏球变黑圆 */
+.orb-wrap[data-spinning="true"] .hero-orb { opacity: 1; }
+.orb-wrap[data-spinning="true"] .orb-3d-canvas { opacity: 0; }
 
 /* 认真态光环 */
 .focus-ring {
