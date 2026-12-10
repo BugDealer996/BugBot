@@ -462,3 +462,21 @@ html[lang="en"] .demo-modal__card p, html[lang="en"] .demo-modal__card label { l
 .orb-wrap.is-tapped .hero-orb { animation: orbTap .32s var(--ease-spring); }
 @keyframes orbTap { 0% { transform: scale(1); } 45% { transform: scale(.955); } 100% { transform: scale(1); } }
 .btn, .demo-btn, .demo-menu__cta { will-change: transform; }
+
+/* 惊喜层：显式玩法按钮（把隐藏彩蛋变成看得见、点得到的交互） */
+.stage-hint { bottom: 56px; }
+.playbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; z-index: 7; pointer-events: auto; max-width: 94%; }
+.playbar__label { font-size: 10.5px; letter-spacing: .6px; color: #a3adbd; margin-right: 2px; white-space: nowrap; }
+.playbar button { font: inherit; font-size: 11px; line-height: 1; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.92); color: var(--muted); cursor: pointer; transition: transform .2s var(--ease-spring), background .2s, color .2s, box-shadow .2s; white-space: nowrap; }
+.playbar button:hover { background: #fff; color: var(--ink); transform: translateY(-3px); box-shadow: 0 8px 18px rgba(27,34,48,.1); }
+.playbar button:active { transform: translateY(-1px) scale(.93); }
+html[data-scheme="dark"] .playbar button { background: rgba(30,36,48,.92); color: #c8d0dd; }
+html[data-scheme="dark"] .playbar button:hover { background: #232a38; color: #fff; }
+
+/* 章节揭幕：标题从遮罩中滑出；只有 JS 挂上 reveal-ready 才隐藏，避免脚本失败时空白 */
+.sec-head.reveal-ready .eyebrow, .sec-head.reveal-ready h2 { opacity: 0; transform: translateY(16px); clip-path: inset(0 0 100% 0); transition: opacity .6s ease, transform .7s var(--ease-smooth), clip-path .75s var(--ease-smooth); }
+.sec-head.reveal-ready.is-revealed .eyebrow { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
+.sec-head.reveal-ready.is-revealed h2 { opacity: 1; transform: none; clip-path: inset(0 0 0 0); transition-delay: .12s; }
+@media (prefers-reduced-motion: reduce) {
+  .sec-head.reveal-ready .eyebrow, .sec-head.reveal-ready h2 { opacity: 1; transform: none; clip-path: none; }
+}
