@@ -61,11 +61,12 @@ html, body {
 /* 球体配色：符号色与球色相反（白球→黑符号，黑球→白符号） */
 .orb-wrap { --sym-ink: #171e2d; }
 .orb-wrap[data-ball="dark"] { --sym-ink: #ffffff; }
-/* 黑球 = 干净的纯黑圆：隐藏眼睛与梨状星饰，去掉液态滤镜纹理，不要高光/眼睛（与网页版一致） */
-.orb-wrap[data-ball="dark"] .eyes { opacity: 0 !important; }
-.orb-wrap[data-ball="dark"] .dizzy-stars { opacity: 0 !important; }
+/* 黑球：纯黑圆身体 + 白色眼睛（照搬 grokbot.yin.wiki 深色态）——保留完整表情，只去掉纹理/高光 */
 .orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { fill: #0a0d16; }
 .orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { filter: none; }
+/* 黑球认证眼形：白眼形 + 黑瞳孔（grok 挖洞白眼），与网页版一致 */
+.orb-wrap[data-ball="dark"] .eye-art { fill: #f4f6fb; }
+.orb-wrap[data-ball="dark"] .art-pupil { fill: #0a0d16; }
 
 /* 表情装饰层（逐帧学习 grokbot.yin.wiki）：装饰态隐藏球体只留符号 */
 .fx-layer { pointer-events: none; }
