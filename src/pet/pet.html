@@ -53,6 +53,8 @@
       </radialGradient>
       <clipPath id="eye-clip-l"><ellipse id="eye-clip-ell-l" cx="158" cy="170" rx="30" ry="38" /></clipPath>
       <clipPath id="eye-clip-r"><ellipse id="eye-clip-ell-r" cx="262" cy="170" rx="30" ry="38" /></clipPath>
+      <clipPath id="eye-art-clip-l"><path id="eye-art-clippath-l" /></clipPath>
+      <clipPath id="eye-art-clip-r"><path id="eye-art-clippath-r" /></clipPath>
     </defs>
   </svg>
 
@@ -70,6 +72,8 @@
               </g>
             </g>
             <ellipse class="eye-rim" id="eye-rim-l" cx="158" cy="170" rx="30" ry="38" />
+            <path class="eye-art" id="eye-art-l" fill="url(#eye-fill)" />
+            <g class="art-pupil-group" clip-path="url(#eye-art-clip-l)"><rect class="art-pupil" id="art-pupil-l" x="150" y="148" width="13" height="30" rx="6.5" /></g>
           </g>
         </g>
         <g class="eye eye-r">
@@ -81,6 +85,8 @@
               </g>
             </g>
             <ellipse class="eye-rim" id="eye-rim-r" cx="262" cy="170" rx="30" ry="38" />
+            <path class="eye-art" id="eye-art-r" fill="url(#eye-fill)" />
+            <g class="art-pupil-group" clip-path="url(#eye-art-clip-r)"><rect class="art-pupil" id="art-pupil-r" x="254" y="148" width="13" height="30" rx="6.5" /></g>
           </g>
         </g>
       </g>
@@ -113,6 +119,7 @@
     </svg>
   </div>
 
+  <script src="grok-eyes.js"></script>
   <script src="pet.js"></script>
 </body>
 </html>
