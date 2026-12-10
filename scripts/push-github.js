@@ -32,6 +32,7 @@ const MAIN_FILES = [
   'landing/styles.css',
   'scripts/sync-core.js',
   'scripts/test-refactor.js',
+  'scripts/test-delivery.js',
   'scripts/push-github.js'
 ];
 
