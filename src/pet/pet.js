@@ -24,21 +24,6 @@
   const clamp = C.clamp;
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---------- 庆祝球：干净的纯黑圆（与网页版一致，用户选定，无眼睛/纹理/高光） ---------- */
-  const cvs3d = $('#orb-3d-canvas');
-  const ctx3d = cvs3d ? cvs3d.getContext('2d') : null;
-  function drawOrb3D(sp) {
-    if (!ctx3d || !cvs3d) return;
-    const W = cvs3d.width, H = cvs3d.height, cx = W / 2, cy = H / 2, R = W * 0.376;
-    ctx3d.clearRect(0, 0, W, H);
-    // 轻微缩放 + 浮动表达庆祝动感，3 秒后平滑回到正常有表情的球
-    const pulse = 1 + Math.sin(sp * Math.PI * 4) * 0.05;
-    const floatY = Math.sin(sp * Math.PI * 2) * R * 0.04;
-    ctx3d.beginPath();
-    ctx3d.arc(cx, cy + floatY, R * pulse, 0, Math.PI * 2);
-    ctx3d.fillStyle = '#0a0d16';
-    ctx3d.fill();
-  }
   let dizzyUntil = 0, shakeUntil = 0, wakingUntil = 0, celebrateSpinFrom = 0;
   let spinCharge = 0;
   let lastInteraction = performance.now();
@@ -221,7 +206,7 @@
     else delete orbWrap.dataset.ball;
   }
 
-  /* ---------- 庆祝：纯黑圆转场，结束回到有表情的正常状态 ---------- */
+  /* ---------- 庆祝：本体带表情转两圈，结束回到正常状态（不藏球/不切黑圆） ---------- */
   function startCelebrate() {
     setMood('celebrate');
     playExpression('celebrate', CELEBRATE_MS + 400);
@@ -314,14 +299,13 @@
         const p = clamp((shakeUntil - now) / SHAKE_MS, 0, 1);
         wobble = Math.sin(t * 26) * 15 * p; shakeX = Math.sin(t * 22) * 26 * p;
       }
-      let spinning = false;
+      let spinDeg = 0;
       if (celebrateSpinFrom) {
         const sp = clamp((now - celebrateSpinFrom) / CELEBRATE_MS, 0, 1);
         if (sp >= 1) { celebrateSpinFrom = 0; if (orbWrap) delete orbWrap.dataset.spinning; }
-        else { const e = sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2; drawOrb3D(e); spinning = true; }
+        else { const e = sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2; spinDeg = e * 720; }
       }
-      orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX).toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble).toFixed(2)}deg)`;
-      if (spinning) { /* 3D canvas 接管显示 */ }
+      orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX).toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble + spinDeg).toFixed(2)}deg)`;
     }
     {
       // eyes —— 渲染逻辑统一由 BugBotCore 提供，这里只算 gaze 参数
