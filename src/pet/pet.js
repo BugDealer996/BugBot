@@ -115,9 +115,20 @@
   /* ---------- 眼睛 DOM（照搬） ---------- */
   const orbWrap = $('#orb-wrap');
   const orbX = new Spring(0, 0.07, 0.82), orbY = new Spring(0, 0.07, 0.82);
-  const eL = { look: $('.eye-l .eye-look'), ball: $('#eyeball-l'), rim: $('#eye-rim-l'), clip: $('#eye-clip-ell-l'), white: $('#pupil-white-l'), pupil: $('#pupil-l') };
-  const eR = { look: $('.eye-r .eye-look'), ball: $('#eyeball-r'), rim: $('#eye-rim-r'), clip: $('#eye-clip-ell-r'), white: $('#pupil-white-r'), pupil: $('#pupil-r') };
+  const eL = { look: $('.eye-l .eye-look'), ball: $('#eyeball-l'), rim: $('#eye-rim-l'), clip: $('#eye-clip-ell-l'), white: $('#pupil-white-l'), pupil: $('#pupil-l'), art: $('#eye-art-l'), artClip: $('#eye-art-clippath-l'), artPupil: $('#art-pupil-l') };
+  const eR = { look: $('.eye-r .eye-look'), ball: $('#eyeball-r'), rim: $('#eye-rim-r'), clip: $('#eye-clip-ell-r'), white: $('#pupil-white-r'), pupil: $('#pupil-r'), art: $('#eye-art-r'), artClip: $('#eye-art-clippath-r'), artPupil: $('#art-pupil-r') };
   const OPEN_RY = 38;
+  /* 认证眼形：与网页版共用 grok-player 烘焙的真实 SVG 路径 */
+  const GE = () => (typeof window !== 'undefined' ? window.GROK_EYES : null);
+  let currentExpr = 'happy';
+  function bakedEyeFor(name, now){
+    if(!GE()) return null;
+    let expr = name;
+    if(name === 'confused' || name === 'dizzy' || name === 'shake') expr = Math.floor(now/850)%2 ? 'neutral' : 'confused';
+    else if(name === 'idle' || name === 'drowsy' || name === 'bored' || name === 'standby') expr = Math.floor(now/2600)%4 === 1 ? 'squinted' : 'neutral';
+    const baked = GE().get(expr);
+    return baked ? { expr, baked, hasPupil: GE().hasPupil(expr) } : null;
+  }
   const openL = new Spring(1, 0.16, 0.66), openR = new Spring(1, 0.16, 0.66);
   const gazeX = new Spring(0, 0.2, 0.66), gazeY = new Spring(0, 0.2, 0.66);
   const pupilScale = new Spring(1, 0.14, 0.72);
@@ -256,6 +267,7 @@
     orbit:'', bouncing:'', turntable:'', humming:'', calm:''
   };
   function applyExpression(name) {
+    currentExpr = name;
     const e = EXPR[name] || EXPR.idle;
     openL.set(e[0]); openR.set(e[1]);
     gazeX.set(e[2]); gazeY.set(e[3]);
@@ -492,9 +504,9 @@
       if (spinning) { /* 3D canvas 接管显示 */ }
     }
     {
-      let ol, orr;
+      let ol, orr, blinkF = null;
       if (blink) {
-        const f = stepBlink(now);
+        const f = stepBlink(now); blinkF = f;
         if (f == null) { ol = clamp(openL.step(), 0.04, 1.3); orr = clamp(openR.step(), 0.04, 1.3); }
         else { ol = clamp(blink.baseL * f, 0.04, 1.4); orr = clamp(blink.baseR * f, 0.04, 1.4); openL.value = ol; openR.value = orr; }
       } else { ol = clamp(openL.step(), 0.04, 1.3); orr = clamp(openR.step(), 0.04, 1.3); }
@@ -510,10 +522,27 @@
       const gy = clamp(gazeY.value, -12, 12) * exprWeight + followY.step() + driftY;
       const maxX = 15, maxY = Math.max(2, Math.min(ryL, ryR) - 17);
       const px = clamp(gx, -maxX, maxX), py = clamp(gy, -maxY, maxY);
-      if (eL.look) eL.look.style.transform = `translateY(${sy.toFixed(2)}px) rotate(${tx.toFixed(2)}deg)`;
-      if (eR.look) eR.look.style.transform = `translateY(${sy.toFixed(2)}px) rotate(${(-tx).toFixed(2)}deg)`;
+      // 烘焙认证眼形静态保持 scaleY=1；只在真实眨眼时闭合，避免竖瞳被表情 open 值压扁
+      let artOpenL = 1, artOpenR = 1;
+      if (blinkF != null) { artOpenL = clamp(blinkF, 0.04, 1.4); artOpenR = clamp(blinkF, 0.04, 1.4); }
+      if (eL.look) eL.look.style.transform = `translateY(${sy.toFixed(2)}px) scaleY(${artOpenL.toFixed(3)})`;
+      if (eR.look) eR.look.style.transform = `translateY(${sy.toFixed(2)}px) scaleY(${artOpenR.toFixed(3)})`;
       if (eL.pupil) eL.pupil.style.transform = `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
       if (eR.pupil) eR.pupil.style.transform = `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
+      // 认证眼形：写入 grok-player 烘焙的真实路径（眨眼缩放已由 look 的 scaleY 完成）
+      const art = bakedEyeFor(currentExpr, now);
+      if (art && eL.art && eR.art) {
+        const baked = art.baked;
+        eL.art.setAttribute('d', baked.l); eR.art.setAttribute('d', baked.r);
+        if (eL.artClip) eL.artClip.setAttribute('d', baked.l);
+        if (eR.artClip) eR.artClip.setAttribute('d', baked.r);
+        const pl = baked.pupils && baked.pupils[0], pr = baked.pupils && baked.pupils[1];
+        const shiftX = clamp(px, -9, 9) * 0.55;
+        if (eL.artPupil) { if (pl) { eL.artPupil.setAttribute('x', (pl.x + shiftX).toFixed(1)); eL.artPupil.setAttribute('y', pl.y.toFixed(1)); eL.artPupil.setAttribute('width', pl.w); eL.artPupil.setAttribute('height', pl.h); } eL.artPupil.style.opacity = art.hasPupil ? '1' : '0'; }
+        if (eR.artPupil) { if (pr) { eR.artPupil.setAttribute('x', (pr.x + shiftX).toFixed(1)); eR.artPupil.setAttribute('y', pr.y.toFixed(1)); eR.artPupil.setAttribute('width', pr.w); eR.artPupil.setAttribute('height', pr.h); } eR.artPupil.style.opacity = art.hasPupil ? '1' : '0'; }
+        const key = 'grok-' + art.expr;
+        if (orbWrap && orbWrap.dataset.eyeart !== key) orbWrap.dataset.eyeart = key;
+      } else if (orbWrap && orbWrap.dataset.eyeart) delete orbWrap.dataset.eyeart;
     }
     const starOrbit = $('#star-orbit');
     if (starOrbit) starOrbit.style.animationDuration = (now < dizzyUntil) ? '0.55s' : '1.1s';
