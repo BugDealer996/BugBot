@@ -11,7 +11,6 @@
       heroBtn: '下载 BugBot', heroBtn2: '看看能做什么',
       heroMicro: 'macOS · 开源免费 · 数据只留在你的电脑里',
       stageHint: '动动鼠标，它会看着你 · 拖动它试试',
-      playLabel: '试试这些 →', playPoke: '戳一下', playDizzy: '晃晕它', playSpin: '转个圈', playSurprise: '惊喜盲盒',
       featEyebrow: '能做什么',
       // 场景实验室
       labEyebrow: '它的小情绪', labTitle: '戳戳这些场景，<br />看它变成什么样。',
@@ -59,7 +58,6 @@
       heroBtn: 'Download BugBot', heroBtn2: 'See what it does',
       heroMicro: 'macOS · Open source & free · Your data stays on your Mac',
       stageHint: 'Move your mouse — it follows you · try dragging it',
-      playLabel: 'TRY THESE →', playPoke: 'Poke me', playDizzy: 'Spin me dizzy', playSpin: 'Do a spin', playSurprise: 'Surprise me',
       featEyebrow: 'WHAT IT DOES',
       labEyebrow: 'ITS MOODS', labTitle: 'Poke a scene,<br />watch it change faces.',
       labLead: 'Same bot, different moments, different faces. Tap one to try.',
@@ -118,7 +116,6 @@
       if (v != null) el.innerHTML = v;
     });
     document.getElementById('langBtn').textContent = T.langLabel;
-    document.getElementById('speech').textContent = T.speeches[0];
     startTypewriter();
 
     // 卡片
@@ -171,24 +168,13 @@
     T = I18N[lang];
     document.documentElement.lang = lang;
     applyText();
-    say(T.speeches[0]);
     // 通知机器人引擎：卡片被重建，重新挂载 3D 倾斜与点击
     if (typeof window.__bugbotRebind === 'function') window.__bugbotRebind();
     if (typeof window.__bugbotBindCards === 'function') window.__bugbotBindCards();
   });
 
-  /* ---- 台词系统（完整机器人引擎在 bugbot.js，通过 __bugbotSay 回调台词） ---- */
-  const speech = document.getElementById('speech');
-  let speechTimer = null;
-
-  function say(text) {
-    if (!speech) return;
-    clearTimeout(speechTimer);
-    speech.textContent = text;
-    speech.classList.add('show');
-    speechTimer = setTimeout(() => speech.classList.remove('show'), 2600);
-  }
-  // 暴露给完整引擎调用
+  /* ---- 台词系统：用户要求不要交互气泡，保留空接口供引擎安全调用 ---- */
+  function say() {}
   window.__bugbotSay = say;
   window.__bugbotSpeeches = () => T.speeches;
   // 场景台词（随语言切换）：bugbot.js 的 say() 统一走这里，避免硬编码中文
@@ -286,5 +272,4 @@
   })();
 
   applyText();
-  setTimeout(() => say(T.speeches[0]), 1200);
 })();
