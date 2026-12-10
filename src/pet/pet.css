@@ -44,6 +44,17 @@ html, body {
 .eyeball { transition: none; }
 .eye-rim { fill: none; stroke: rgba(9, 13, 22, 0.25); stroke-width: 1.2; }
 .pupil-white { fill: #ffffff; transition: opacity 0.12s ease; }
+/* 认证眼形：烘焙 grok-player 的真实路径，默认隐藏 */
+.eye-art { display: none; opacity: 0; transition: opacity .12s ease; transform-box: view-box; }
+#eye-art-l { transform-origin: 158px 170px; }
+#eye-art-r { transform-origin: 262px 170px; }
+.orb-wrap[data-eyeart] .eye-art { display: block; opacity: 1; }
+.orb-wrap[data-eyeart] .eyeball, .orb-wrap[data-eyeart] .eye-rim, .orb-wrap[data-eyeart] .pupil-group { opacity: 0; }
+.art-pupil-group { display: none; opacity: 0; transition: opacity .12s ease; pointer-events: none; }
+.orb-wrap[data-eyeart] .art-pupil-group { display: block; opacity: 1; }
+.art-pupil { fill: #fff; }
+.orb-wrap[data-ball="dark"] .eye-art { fill: #f4f6fb; }
+.orb-wrap[data-ball="dark"] .art-pupil { fill: #0a0d16; }
 
 /* 头晕：双眼紧闭，白点消失 */
 .orb-wrap[data-mood="dizzy"] .pupil-white,
