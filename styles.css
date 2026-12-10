@@ -43,7 +43,8 @@ header, main, footer { position: relative; z-index: 1; }
 .lang:hover { background: var(--soft); }
 
 /* HERO */
-.hero { min-height: 760px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 18px; padding-bottom: 40px; text-align: center; }
+/* 抬高整个 hero 层，让 BugBot 滚到功能区时压在卡片上方，而不是被卡片盖住 */
+.hero { position: relative; z-index: 20; min-height: 760px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 18px; padding-bottom: 40px; text-align: center; }
 .hero-stage { order: 1; }
 .hero-copy { order: 2; max-width: 720px; display: flex; flex-direction: column; align-items: center; }
 .hero .kicker { justify-content: center; margin-bottom: 14px; }
@@ -73,8 +74,11 @@ h1 em { font-style: normal; color: var(--muted); }
 .micro { margin-top: 18px; font-size: 11px; color: #a3adbd; }
 
 /* 舞台：会看人的机器人 */
-.hero-stage { position: relative; height: 420px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.hero-stage { position: relative; height: 420px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; pointer-events: none; }
 .hero-stage:active { cursor: grabbing; }
+/* 舞台本身不拦截卡片点击，只有机器人和工具条可交互 */
+.hero-stage > * { pointer-events: none; }
+.hero-stage .orb-wrap, .hero-stage .stage-tools, .hero-stage .speech { pointer-events: auto; }
 .halo { position: absolute; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, #f2f5fa 0%, rgba(242,245,250,0) 70%); }
 
 /* 完整 BugBot：液态玻璃球 + GrokBot 眼睛（照搬昨天绘制的形象） */
@@ -108,9 +112,10 @@ h1 em { font-style: normal; color: var(--muted); }
 .hero-stage:has(.orb-wrap[data-fx="upload"]) .halo { opacity: 0; }
 .orb-wrap[data-ball="dark"] ~ .halo,
 .hero-stage:has(.orb-wrap[data-ball="dark"]) .halo { background: radial-gradient(circle, #2a3344 0%, rgba(42,51,68,0) 70%); }
-.orb-3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .18s ease; z-index: 2; }
-.orb-wrap[data-spinning="true"] .hero-orb { opacity: 0; }
-.orb-wrap[data-spinning="true"] .orb-3d-canvas { opacity: 1; }
+.orb-3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; z-index: 2; }
+/* 庆祝 = 机器人本体转圈，不再藏球变黑圆；眼形和液态玻璃始终保留 */
+.orb-wrap[data-spinning="true"] .hero-orb { opacity: 1; }
+.orb-wrap[data-spinning="true"] .orb-3d-canvas { opacity: 0; }
 .eyes { transform-box: view-box; transform-origin: 210px 170px; will-change: transform; }
 .eye, .eye-look, .pupil-group { transform-box: view-box; will-change: transform; }
 .eye-l .pupil-group, .eye-l .eye-look { transform-origin: 158px 170px; }
@@ -205,10 +210,10 @@ h2 { font-size: clamp(28px, 3.5vw, 42px); line-height: 1.2; letter-spacing: -1.2
 
 /* 功能卡片 */
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-@media (max-width: 860px) { .cards { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
+@media (max-width: 1080px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 680px) { .cards { grid-template-columns: 1fr; } }
 .card { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: #fff; transition: transform .28s var(--ease-spring), box-shadow .28s var(--ease-smooth), border-color .2s; overflow: hidden; }
-.card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(140deg, rgba(245,247,251,0), rgba(245,247,251,1)); opacity: 0; transition: opacity 0.25s; }
+.card::before { content: ''; position: absolute; inset: 0; background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(108,99,255,.11), rgba(245,247,251,0) 62%); opacity: 0; transition: opacity 0.25s; }
 .card:hover { transform: translateY(-4px); border-color: #d9e0ec; box-shadow: 0 16px 40px rgba(27,34,48,0.08); }
 .card--clickable:active { transform: translateY(-1px) scale(.985); }
 .card:hover::before { opacity: 1; }
@@ -327,13 +332,18 @@ footer p { font-size: 12px; color: #a3adbd; }
 .demo-btn:hover { background: #4757e8; }
 .demo-btn.ghost { background: #eef2f9; color: var(--ink); }
 .demo-dup__res { margin-top: 14px; font-size: 13px; min-height: 20px; line-height: 1.6; }
+.demo-dl__row { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+.demo-dl__bars { display: flex; gap: 10px; flex-wrap: wrap; }
+.demo-dl__bars .demo-btn { margin-top: 12px; }
+.demo-dl__res { margin-top: 14px; min-height: 22px; font-size: 13px; color: var(--ink); }
+.demo-dl__tip { margin-top: 12px; font-size: 11px; line-height: 1.6; color: var(--muted); }
 .demo-dup__high { color: #d2543f; font-weight: 600; }
 .demo-dup__low { color: #2f9e6f; }
 .demo-dup__btns { display: flex; gap: 8px; }
 
 .demo-qr { display: flex; align-items: center; gap: 18px; }
 .demo-qr__box { width: 200px; height: 200px; flex: 0 0 200px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: #fff; }
-.demo-qr__box img { width: 100%; height: 100%; object-fit: contain; }
+.demo-qr__box img, .demo-qr__box svg { width: 100%; height: 100%; object-fit: contain; }
 .demo-qr__ph { font-size: 40px; color: var(--muted); }
 .demo-qr__scan { font-size: 16px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
 .demo-qr__side span { font-size: 12px; color: var(--muted); line-height: 1.6; }
@@ -387,8 +397,8 @@ footer p { font-size: 12px; color: #a3adbd; }
 /* 场景实验室：把隐藏的场景表情做成可见可点 */
 .lab__lead { margin-top: 16px; font-size: 14px; color: var(--muted); }
 .lab__grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 9px; margin-bottom: 26px; }
-@media (max-width: 860px) { .lab__grid { grid-template-columns: repeat(5, 1fr); } }
-@media (max-width: 560px) { .lab__grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1080px) { .lab__grid { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 680px) { .lab__grid { grid-template-columns: repeat(3, 1fr); } }
 .lab-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 84px; border: 1px solid var(--line); background: #fff; border-radius: 14px; cursor: pointer; transition: transform .16s, border-color .16s, box-shadow .16s, background .16s; animation: labIn .5s both; animation-delay: calc(var(--i) * 45ms); }
 @keyframes labIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .lab-card:hover { transform: translateY(-4px); border-color: #c9d2ff; box-shadow: 0 10px 22px rgba(27,34,48,.08); }
@@ -432,3 +442,19 @@ footer p { font-size: 12px; color: #a3adbd; }
   .demo-qr { flex-direction: column; }
   .demo-modal__card { padding: 20px; }
 }
+
+/* 英文文案更长：收紧字号、统一高度，避免中英切换时卡片错位 */
+html[lang="en"] .card h3 { font-size: 15px; }
+html[lang="en"] .card p, html[lang="en"] .step p, html[lang="en"] .lab__desc { font-size: 12.5px; line-height: 1.6; }
+html[lang="en"] .lab-card { min-height: 94px; }
+html[lang="en"] .lab-card__name { font-size: 10px; min-height: 26px; }
+html[lang="en"] .demo-modal__card p, html[lang="en"] .demo-modal__card label { line-height: 1.55; }
+.card p, .lab-card__name, .demo-modal__card, .get-card p { overflow-wrap: anywhere; }
+
+/* 趣味微交互：滚动进度 / 轻提示 / 点击脉冲 */
+.scroll-progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 10002; pointer-events: none; background: linear-gradient(90deg, #6c63ff, #a99cff); transition: width .08s linear; }
+.bugbot-toast { position: fixed; left: 50%; bottom: 28px; z-index: 10003; transform: translate(-50%, 14px); background: rgba(27,34,48,.92); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12px; letter-spacing: .2px; opacity: 0; pointer-events: none; transition: opacity .22s ease, transform .32s var(--ease-spring); box-shadow: 0 12px 30px rgba(20,26,38,.24); }
+.bugbot-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.orb-wrap.is-tapped .hero-orb { animation: orbTap .32s var(--ease-spring); }
+@keyframes orbTap { 0% { transform: scale(1); } 45% { transform: scale(.955); } 100% { transform: scale(1); } }
+.btn, .demo-btn, .demo-menu__cta { will-change: transform; }
