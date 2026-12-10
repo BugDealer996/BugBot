@@ -117,11 +117,13 @@ function createPet() {
     movable: true,
     alwaysOnTop: true,
     skipTaskbar: true,
+    // 注：常态置顶由 applyPresentationMode 统一管理为 floating 层级
     hasShadow: false,
     fullscreenable: false
   }));
   loadPage(w, 'pet/pet.html');
   w.setIgnoreMouseEvents(false);
+  try { w.setAlwaysOnTop(true, 'floating'); } catch (_) {}
 
   const area = screen.getPrimaryDisplay().workArea;
   const pos = data.petPos || { x: area.x + area.width - 200, y: area.y + area.height - 210 };
@@ -219,8 +221,42 @@ function focusChat() {
   }
 }
 
-/* ---------------- 前台应用检测（认真 / 活泼表情） ---------------- */
+/* ---------------- 前台应用检测（表情 + 置顶策略） ----------------
+   规则：
+   - BugBot 常态置顶（alwaysOnTop='floating'），覆盖网页/PPT 等普通窗口。
+   - 当前台进入「全屏 / 演讲模式」（Keynote/PPT 演示、全屏视频等）时，
+     自动取消置顶并短暂隐藏，让位给演示；退出全屏后恢复置顶与显示。
+------------------------------------------------------------------- */
 let busyTimer = null;
+let presentationMode = false;
+const PRESENTATION_APPS = /keynote|powerpoint|microsoft powerpoint|google slides|prezi|wps|演示/i;
+
+// 检测前台应用是否处于全屏/演讲模式
+function detectPresentation(name, cb) {
+  // 查前台进程的窗口是否 fullscreen 属性为 true
+  const script = 'tell application "System Events" to tell first application process whose frontmost is true to get value of attribute "AXFullScreen" of front window';
+  execFile('osascript', ['-e', script], { timeout: 2500 }, (err, stdout) => {
+    let fullscreen = /true/i.test((stdout || '').trim());
+    // 兜底：演示类应用即便没报 AXFullScreen，也视为演讲态
+    if (!fullscreen && PRESENTATION_APPS.test(name || '')) fullscreen = true;
+    cb(!!fullscreen);
+  });
+}
+
+function applyPresentationMode(on) {
+  if (on === presentationMode) return;
+  presentationMode = on;
+  const w = wins.pet;
+  if (!w || w.isDestroyed()) return;
+  if (on) {
+    // 演讲模式：取消置顶，让它自然被全屏演示窗口盖住（不主动隐藏，保持"被覆盖"的语义）
+    w.setAlwaysOnTop(false);
+  } else {
+    // 退出演讲：恢复置顶
+    w.setAlwaysOnTop(true, 'floating');
+  }
+}
+
 function detectFrontmost() {
   execFile('osascript', ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'],
     { timeout: 3000 }, (err, stdout) => {
@@ -231,12 +267,15 @@ function detectFrontmost() {
         const w = wins[key];
         if (w && !w.isDestroyed()) w.webContents.send('front-state', state);
       }
+      // 置顶策略：检测全屏/演讲模式
+      if (!isOurApp) detectPresentation(name, applyPresentationMode);
+      else applyPresentationMode(false);
     });
 }
 function startFrontDetect() {
   if (process.platform !== 'darwin' || busyTimer) return;
   detectFrontmost();
-  busyTimer = setInterval(detectFrontmost, 2500);
+  busyTimer = setInterval(detectFrontmost, 2200);
 }
 
 /* ---------------- OpenAI 兼容 API ---------------- */
