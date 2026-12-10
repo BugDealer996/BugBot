@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <title>BugBot · XML Export</title>
+  <link rel="stylesheet" href="xml.css" />
+</head>
+<body>
+  <div class="panel">
+    <div class="bar">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span class="url">bugbot.local / export / xml</span>
+      <button class="close" id="close" type="button">×</button>
+    </div>
+
+    <div class="head">
+      <div class="icon">{ }</div>
+      <div>
+        <h1 id="title">导出 XML</h1>
+        <p id="sub">选择要导出的数据部分，为未来的数字孪生做准备</p>
+      </div>
+    </div>
+
+    <div class="list" id="list"></div>
+
+    <div class="notice" id="notice">导出的数据只保存在你选择的位置 · 密钥永远不会被导出</div>
+
+    <div class="actions">
+      <button class="btn ghost" id="selectAll" type="button">全选</button>
+      <button class="btn primary" id="export" type="button"><span id="exportText">导出并下载</span> <span class="arrow">→</span></button>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+  <script src="xml.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <title>BugBot Chat</title>
+  <link rel="stylesheet" href="chat.css" />
+  <script src="../cleaner.js"></script>
+  <script src="../similarity.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <div class="window">
+      <div class="titlebar">
+        <span class="bot-dot"></span>
+        <span class="title" id="title">BugBot 对话</span>
+        <span class="spacer"></span>
+        <span class="memory" id="memory"></span>
+        <button class="minimize" id="minimize" type="button" title="—">−</button>
+        <button class="close" id="close" type="button" title="×">×</button>
+      </div>
+
+      <div class="messages" id="messages">
+        <div class="msg bot" id="welcome"></div>
+      </div>
+
+      <div class="status" id="status" aria-live="polite">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span id="statusText"></span>
+      </div>
+
+      <div class="quick" id="quick"></div>
+
+      <div class="tools">
+        <button class="tool" id="upload" type="button" title="上传文字文件清洗压缩">⇧ <span id="uploadText">上传文字文件清洗</span></button>
+        <button class="tool" id="exportMd" type="button" title="导出对话为 Markdown">↓ <span id="mdText">Markdown</span></button>
+        <button class="tool" id="exportPdf" type="button" title="导出对话为 PDF">↓ <span id="pdfText">PDF</span></button>
+        <button class="tool" id="exportXml" type="button" title="选择部分导出 XML（数字孪生）">{ } <span id="xmlText">XML</span></button>
+        <button class="tool subtle" id="clearMemory" type="button" title="清空本地记忆">⟲ <span id="clearText">清空记忆</span></button>
+      </div>
+
+      <form class="input-row" id="form">
+        <input id="input" type="text" autocomplete="off" />
+        <button type="submit" id="send" aria-label="Send">↑</button>
+      </form>
+      <div class="hint" id="hint">输入消息，或上传文字文件让我清洗压缩…</div>
+    </div>
+  </div>
+
+  <!-- 拦截弹窗：重复提问 / 重复下载 -->
+  <div class="modal-backdrop" id="modal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-icon" id="modalIcon">!</div>
+      <h2 id="modalTitle"></h2>
+      <p id="modalMsg"></p>
+      <div class="modal-actions">
+        <button class="btn ghost" id="modalCancel" type="button"></button>
+        <button class="btn primary" id="modalOk" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 文本清洗结果弹窗 -->
+  <div class="modal-backdrop" id="cleanModal" aria-hidden="true">
+    <div class="modal wide" role="dialog" aria-modal="true">
+      <h2 id="cleanTitle">清洗结果</h2>
+      <div class="stats" id="cleanStats"></div>
+      <pre id="cleanText"></pre>
+      <div class="modal-actions">
+        <button class="btn ghost" id="cleanCancel" type="button"></button>
+        <button class="btn primary" id="cleanCopy" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="chat.js"></script>
+</body>
+</html>

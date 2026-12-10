@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <title>BugBot · Feed</title>
+  <link rel="stylesheet" href="feed.css" />
+</head>
+<body>
+  <div class="panel">
+    <div class="bar">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span class="url">bugbot.local / transfer</span>
+      <button class="close" id="close" type="button">×</button>
+    </div>
+    <div class="head">
+      <div class="icon">⇪</div>
+      <div>
+        <h1 id="title">传输文件</h1>
+        <p id="desc">扫描二维码，用手机把文件传给我</p>
+      </div>
+    </div>
+    <div class="webview-wrap">
+      <webview id="feedView" src="https://scan-drop-gone.app.workbuddy.host/?sharecode=B62JPKXKBW" allowpopups></webview>
+      <div class="loading" id="loading"><span class="spinner"></span><span id="loadingText">正在连接 Feed 服务…</span></div>
+    </div>
+    <div class="foot" id="note">基于你已部署的 Feed 服务 · 关闭窗口二维码即消失</div>
+  </div>
+  <script src="feed.js"></script>
+</body>
+</html>

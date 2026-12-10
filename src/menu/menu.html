@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <title>BugBot Menu</title>
+  <link rel="stylesheet" href="menu.css" />
+</head>
+<body>
+  <div class="menu" id="menu">
+    <div class="menu-head">
+      <span class="dot"></span>
+      <span class="title" id="title">BugBot</span>
+    </div>
+    <button class="item" id="transfer" type="button">
+      <span class="ico">⇪</span><span class="label" data-key="transfer">传输文件</span><span class="arrow">›</span>
+    </button>
+    <button class="item" id="api" type="button">
+      <span class="ico">⚿</span><span class="label" data-key="api">插入 API</span><span class="arrow">›</span>
+    </button>
+    <button class="item" id="chat" type="button">
+      <span class="ico">✦</span><span class="label" data-key="chat">对话</span><span class="arrow">›</span>
+    </button>
+    <button class="item quit" id="quit" type="button">
+      <span class="ico">⏻</span><span class="label" data-key="quit">退出</span><span class="arrow">›</span>
+    </button>
+    <div class="hint" id="hint">左键点击小机器人唤出菜单</div>
+  </div>
+  <script src="menu.js"></script>
+</body>
+</html>

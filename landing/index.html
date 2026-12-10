@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="BugBot — a tiny desktop companion. Local-first, bilingual, yours." />
+  <title>BugBot · a tiny desktop companion</title>
+  <link rel="icon" href="../assets/bugbot.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="nav shell">
+    <a class="brand" href="#top">
+      <span class="mark"><i></i><i></i></span>
+      <span>BugBot</span>
+    </a>
+    <nav>
+      <a href="#features" data-i18n="navFeatures">功能</a>
+      <a href="#how" data-i18n="navHow">玩法</a>
+      <a href="#get" data-i18n="navGet">下载</a>
+      <button class="lang" id="langBtn" type="button" title="Switch language">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero shell" id="top">
+      <div class="hero-copy">
+        <p class="kicker"><span class="pulse"></span><span data-i18n="kicker">本地优先 · 中英双语 · 你的小搭档</span></p>
+        <h1 data-i18n-html="heroTitle">桌面上，<br /><em>养一只小机器人。</em></h1>
+        <p class="lede" data-i18n="heroLede">它能聊天、能传文件、能帮你把文字收拾干净。<br />你不用它的时候，它会自己找乐子等你回来。</p>
+        <div class="cta-row">
+          <a class="btn primary" href="#get"><span data-i18n="heroBtn">下载 BugBot</span> <span class="arrow">↓</span></a>
+          <a class="btn ghost" href="#features"><span data-i18n="heroBtn2">看看能做什么</span></a>
+        </div>
+        <p class="micro" data-i18n="heroMicro">macOS · 开源免费 · 数据只留在你的电脑里</p>
+      </div>
+
+      <div class="hero-stage" id="stage">
+        <div class="halo"></div>
+        <svg class="hero-bot" id="heroBot" viewBox="0 0 200 200" role="img" aria-label="BugBot">
+          <defs>
+            <radialGradient id="g1" cx="32%" cy="26%" r="80%">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="46%" stop-color="#f5f7fb"/>
+              <stop offset="76%" stop-color="#e2e8f2"/>
+              <stop offset="100%" stop-color="#ccd5e4"/>
+            </radialGradient>
+            <radialGradient id="e1" cx="40%" cy="28%" r="78%">
+              <stop offset="0%" stop-color="#333d52"/>
+              <stop offset="60%" stop-color="#161d2b"/>
+              <stop offset="100%" stop-color="#080c14"/>
+            </radialGradient>
+            <clipPath id="cL"><ellipse cx="74" cy="92" rx="21" ry="27"/></clipPath>
+            <clipPath id="cR"><ellipse cx="126" cy="92" rx="21" ry="27"/></clipPath>
+          </defs>
+          <circle cx="100" cy="104" r="78" fill="url(#g1)" stroke="#d9e0ec" stroke-width="1.5"/>
+          <g class="eye-l"><ellipse cx="74" cy="92" rx="21" ry="27" fill="url(#e1)"/>
+            <g clip-path="url(#cL)"><g class="pupil" id="hpL"><ellipse cx="80" cy="84" rx="6.5" ry="10" fill="#fff"/><circle cx="70" cy="99" r="2.6" fill="#fff" opacity=".75"/></g></g></g>
+          <g class="eye-r"><ellipse cx="126" cy="92" rx="21" ry="27" fill="url(#e1)"/>
+            <g clip-path="url(#cR)"><g class="pupil" id="hpR"><ellipse cx="132" cy="84" rx="6.5" ry="10" fill="#fff"/><circle cx="122" cy="99" r="2.6" fill="#fff" opacity=".75"/></g></g></g>
+          <path class="mouth" d="M86 140 Q100 154 114 140" fill="none" stroke="#59627a" stroke-width="4.5" stroke-linecap="round"/>
+          <g class="blush" opacity="0"><ellipse cx="58" cy="132" rx="10" ry="5" fill="#f3a9b6" opacity=".5"/><ellipse cx="142" cy="132" rx="10" ry="5" fill="#f3a9b6" opacity=".5"/></g>
+        </svg>
+        <div class="speech" id="speech">点点我呀～</div>
+        <div class="stage-hint" data-i18n="stageHint">动动鼠标，它会看着你 · 拖动它试试</div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="section shell" id="features">
+      <div class="sec-head">
+        <p class="eyebrow">01 — <span data-i18n="featEyebrow">能做什么</span></p>
+        <h2 data-i18n="featTitle">一身小本事，<br />都藏在这一只里。</h2>
+      </div>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <!-- HOW -->
+    <section class="section shell" id="how">
+      <div class="sec-head">
+        <p class="eyebrow">02 — <span data-i18n="howEyebrow">怎么玩</span></p>
+        <h2 data-i18n="howTitle">左键，就够了。</h2>
+      </div>
+      <div class="steps" id="steps"></div>
+    </section>
+
+    <!-- GET -->
+    <section class="section shell get" id="get">
+      <div class="get-card">
+        <div>
+          <h2 data-i18n="getTitle">把它放到桌面上吧。</h2>
+          <p data-i18n="getDesc">下载后打开就是一只小机器人。想聊天就先插入自己的 API，或者直接用它的本地小本领。</p>
+        </div>
+        <div class="get-actions">
+          <a class="btn primary" href="https://github.com/BugDealer996/BugBot/releases"><span data-i18n="getBtn">前往下载</span> <span class="arrow">↗</span></a>
+          <a class="btn ghost" href="https://github.com/BugDealer996/BugBot"><span data-i18n="getSource">查看源码</span> ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="shell">
+    <div class="foot-brand"><span class="mark"><i></i><i></i></span> BugBot</div>
+    <p data-i18n="footNote">本地优先 · MIT 开源 · Made by BugDealer996</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

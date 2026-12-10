@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <title>BugBot · API</title>
+  <link rel="stylesheet" href="api.css" />
+</head>
+<body>
+  <div class="panel">
+    <div class="bar">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span class="url">bugbot.local / settings / api</span>
+      <button class="minimize" id="minimize" type="button" title="—">−</button>
+      <button class="close" id="close" type="button" title="×">×</button>
+    </div>
+    <div class="content">
+      <div class="icon">⚿</div>
+      <h1 id="title">插入 API</h1>
+      <p class="sub" id="sub">支持任何 OpenAI 兼容接口</p>
+
+      <label id="lblBase">接口地址 Base URL</label>
+      <input id="baseUrl" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off" />
+
+      <label id="lblKey">API Key</label>
+      <input id="key" type="password" placeholder="sk-..." autocomplete="off" />
+
+      <label id="lblModel">模型名称</label>
+      <input id="model" type="text" placeholder="deepseek-chat" autocomplete="off" />
+
+      <p class="note" id="note">只保存在本机，不会上传到任何服务器</p>
+
+      <button class="btn" id="save" type="button">
+        <span id="saveText">保存</span> <span class="arrow">→</span>
+      </button>
+      <button class="link" id="skip" type="button"><span id="skipText">暂不填写</span></button>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <script src="api.js"></script>
+</body>
+</html>
