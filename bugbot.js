@@ -14,6 +14,7 @@
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const say = (...args) => (typeof window.__bugbotSay === 'function' ? window.__bugbotSay(...args) : null);
   const speeches = () => (typeof window.__bugbotSpeeches === 'function' ? window.__bugbotSpeeches() : ['点点我呀～']);
+  const line = (k) => (typeof window.__bugbotLine === 'function' ? window.__bugbotLine(k) : '');
 
   /* ---------- spring ---------- */
   class Spring {
@@ -72,42 +73,51 @@
     writing:[.88,.88,5,5,1,0,1], alerting:[1.25,1.25,0,0,.7,0,0], bouncing:[1.1,1.1,0,-3,1.1,0,-2],
     'powering-down':[.12,.12,0,2,.9,0,2], humming:[.95,.95,0,0,1.05,0,0], notifying:[1.15,1.15,0,-2,.8,0,-1],
     dragging:[1,1,6,4,1,0,0], logo:[1,1,0,0,1,0,0], showcase:[1.05,1.05,-2,-2,1.12,-3,0],
-    turntable:[1,1,10,-5,1,0,0], shake:[.58,.58,0,0,.92,18,0], focused:[.72,.72,0,-1,1.08,0,-1]
+    turntable:[1,1,10,-5,1,0,0], shake:[.58,.58,0,0,.92,18,0], focused:[.72,.72,0,-1,1.08,0,-1],
+    /* 逐帧参考 grokbot 新增：calm/inspecting/squinted（场景专用表情） */
+    calm:[1,1,0,0,1,0,0], inspecting:[1.08,1.08,7,-2,1,0,0], squinted:[.42,.42,0,1,.98,-5,1]
   };
   const ARRIVAL = ['happy','excited','laughing','humming','bouncing','spawning','showcase'];
-  /* 闲时池：只放中性/自然的表情。工作态（thinking/searching/writing/streaming 等）
-     与带装饰形态的表情一律不放进来——它们只在明确场景由 emote() 触发。 */
-  const IDLE = ['idle','listening','curious','playful','proud','approving','shy',
-                'confused','waiting','humming','orbit','turntable','showcase'];
-  const BORED = ['sad','drowsy','bored','scared','angry','failed','sleeping','powering-down'];
+  /* 闲时池按「被冷落时长」分层（逐帧参考 grokbot 状态机）：
+     0–5min 愉悦池；5–30min 小情绪池；30min+ 待机；35min+ 睡眠 */
+  const IDLE = ['happy','excited','laughing','proud','curious','inspecting','playful',
+                'surprised','celebrate','approving','idle'];
+  const BORED = ['suspicious','angry','confused','sad','drowsy','bored','scared'];
+  const BORED_EYE = { suspicious:'squinted', angry:'squinted', bored:'sleepy', scared:'surprised' };
   const TEASE = ['curious','playful','shy','suspicious','alerting'];
-  /* 场景 → 表情映射：特定场景才出特定表情，不做随机混用 */
+  /* 场景 → 表情映射：场景特定，不做随机混用（逐帧照搬录屏语义） */
   const SCENE_EXPR = {
-    thinking:   'thinking',      // 输入/分析中 → 三个灰点
-    searching:  'searching',     // 扫码/查找中 → 同心圆
-    writing:    'writing',       // 导出/整理中 → 感叹号
-    dictating:  'dictating',     // 语音/流式输出中 → 波浪线
-    reading:    'reading',       // 阅读中
-    working:    'working',       // 处理任务中
-    sending:    'sending',       // 发送中
-    receiving:  'receiving',     // 接收中
-    success:    'celebrate',     // 成功/下载 → 黑球庆祝
-    surprise:   'surprised',     // 触发拦截/惊讶
-    blocked:    'blocked',       // 被拦截
-    happy:      'happy',
-    focused:    'focused',
-    idle:       'idle'
+    // 生活场景
+    humming:    'calm',          // 听歌 → 哼歌，表情 calm
+    notifying:  'surprised',     // 收到通知 → 通知，表情 surprised
+    dragging:   'surprised',     // 拖拽 → 表情 surprised
+    progress:   'progress',      // 用户提问 → 进度装饰
+    loading:    'progress',      // 加载中 → 进度装饰
+    writing:    'writing',       // 书写中 → 感叹号装饰
+    uploading:  'uploading',     // 上传资料 → 上传装饰
+    // 工作场景：写代码/文档/PPT
+    coding:     'coding', reading:'reading', working:'working', listening:'listening',
+    running:    'running', computing:'computing', controlling:'controlling',
+    // 状态
+    thinking:   'thinking', searching:'searching', dictating:'dictating',
+    sending:    'sending', receiving:'receiving',
+    dizzy:      'dizzy', confused:'confused',   // 头晕：dizzy/confused 随机二选一
+    sleeping:   'sleeping', waking:'waking',
+    success:    'celebrate', surprise:'surprised', blocked:'blocked',
+    happy:'happy', celebrating:'celebrate', approving:'approving', focused:'focused', idle:'idle'
   };
   let holdingUntil = 0, scene = 'arrival', lastInteraction = performance.now();
+  let sceneLockUntil = 0; // 场景表情锁：期间闲时轮换/悬停逗弄不得覆盖场景表情
   function markInteraction() { lastInteraction = performance.now(); }
-  /* 表情装饰形态映射（逐帧学习 grokbot.yin.wiki 录屏） */
+  /* 装饰形态映射：特定表情才算符号态。writing 只保留感叹号（去掉书写波浪） */
   const FX_MAP = {
     thinking:'dots', processing:'dots',
     searching:'radar', radar:'radar', receiving:'radar', 'powering-down':'radar',
     writing:'bang', alerting:'bang',
-    dictating:'wave', streaming:'wave', humming:'wave',
-    celebrate:'blank',
-    sending:'', orbit:'', loading:'', progress:'', bouncing:'', turntable:''
+    dictating:'wave', streaming:'wave',
+    progress:'progress', loading:'progress', uploading:'upload', sending:'upload',
+    celebrate:'blank', dizzy:'cross',
+    orbit:'', bouncing:'', turntable:'', humming:'', calm:''
   };
   function applyExpression(n) {
     const e = EXPR[n] || EXPR.idle;
@@ -128,21 +138,32 @@
   /* 场景轮换 */
   setInterval(() => {
     const now = performance.now();
-    if (now < holdingUntil || isLocked()) return;
+    if (now < holdingUntil || now < sceneLockUntil || isLocked()) return;
     if (scene === 'arrival') { applyExpression(draw(ARRIVAL,'a')); holdingUntil = now + 2400 + r01()*1400; }
     else { applyExpression(draw(IDLE,'i')); holdingUntil = now + 2800 + r01()*2600; }
   }, 900);
 
-  /* 情绪机：太久不理 → 无聊；逗弄 → 好奇 */
+  /* 情绪机（逐帧照搬 grokbot 状态机）：
+     5 分钟没理 → 负面小情绪随机；30 分钟 → idle 待机；35 分钟 → sleeping 睡眠；
+     摇醒 → waking(surprised) → idle 1.6s */
   const DIZZY_MS = 2200, SHAKE_MS = 900, WAKING_MS = 1600;
+  const T_BORED = 5*60*1000, T_STANDBY = 30*60*1000, T_SLEEP = 35*60*1000;
   let dizzyUntil = 0, shakeUntil = 0, wakingUntil = 0, spinCharge = 0;
+  function applyMoodExpression(name) {
+    // 负面表情按映射换「眼神」：suspicious/angry→squinted，bored→sleepy，scared→surprised
+    const eye = BORED_EYE[name];
+    playExpression(eye || name, 1e9);
+  }
   setInterval(() => {
-    const mood = orbWrap.dataset.mood, now = performance.now();
+    const mood = orbWrap.dataset.mood, now = performance.now(), away = now - lastInteraction;
     if (mood === 'dizzy' && now >= dizzyUntil) { setMood('shake'); shakeUntil = now + SHAKE_MS; playExpression('shake', SHAKE_MS); return; }
     if (mood === 'shake') { if (now >= shakeUntil) { setMood('waking'); wakingUntil = now + WAKING_MS; playExpression('waking', WAKING_MS); scene = 'idle'; } return; }
-    if (mood === 'waking') { if (now >= wakingUntil && now-lastInteraction>12000) { setMood('bored'); playExpression(draw(BORED,'b'),1e9); } else if (now>=wakingUntil) { setMood('happy'); holdingUntil=now+600; } return; }
+    if (mood === 'waking') { if (now >= wakingUntil) { setMood('happy'); scene = 'idle'; applyExpression('surprised'); holdingUntil = now + 1600; setTimeout(()=>{ if(orbWrap.dataset.mood==='happy') applyExpression('idle'); },1600); } return; }
     if (now < dizzyUntil) return;
-    if (now - lastInteraction > 12000 && mood !== 'bored') { setMood('bored'); playExpression(draw(BORED,'b'),1e9); say(speeches()[Math.floor(Math.random()*speeches().length)]); }
+    if (away >= T_SLEEP && mood !== 'sleeping') { setMood('sleeping'); applyExpression('sleeping'); return; }
+    if (away >= T_STANDBY && mood !== 'standby') { setMood('standby'); applyExpression('idle'); return; }
+    if (away >= T_BORED && mood !== 'bored') { setMood('bored'); applyMoodExpression(draw(BORED,'b')); say(speeches()[Math.floor(Math.random()*speeches().length)]); return; }
+    if (away < T_BORED && mood === 'bored') { setMood('happy'); scene = 'arrival'; holdingUntil = now + 600; }
   }, 700);
 
   /* 自然眨眼 */
@@ -190,7 +211,7 @@
     if (reduced) return;
     setMood('celebrate'); playExpression('celebrate', CELEBRATE_MS + 400);
     celebrateFrom = performance.now(); orbWrap.dataset.spinning = 'true';
-    say('耶！开心！🎉');
+    say(line('celebrate'));
     setTimeout(() => { celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy'); }, CELEBRATE_MS);
   }
 
@@ -274,8 +295,10 @@
   function enterDizzy(now) {
     spinCharge = 0; blink = null; dizzyUntil = now + DIZZY_MS; shakeUntil = 0; wakingUntil = 0;
     setMood('dizzy'); playExpression('blocked', 420);
-    say('转晕啦…💫');
-    setTimeout(() => { if (orbWrap.dataset.mood === 'dizzy') playExpression('dizzy', DIZZY_MS-420); }, 420);
+    say(line('dizzy'));
+    // 头晕与困惑随机二选一，表情与演示一致（dizzy = X 眼交叉）
+    const pick = Math.random() < .5 ? 'dizzy' : 'confused';
+    setTimeout(() => { if (orbWrap.dataset.mood === 'dizzy') playExpression(pick, DIZZY_MS-420); }, 420);
   }
 
   /* 悬停逗弄 */
@@ -284,7 +307,7 @@
     if (Math.hypot(e.clientX-hover.x,e.clientY-hover.y)>9) { hover={x:e.clientX,y:e.clientY,t:performance.now()}; hovered=false; }
   }, { passive:true });
   setInterval(() => {
-    if (hovered || isLocked()) return;
+    if (hovered || isLocked() || orbWrap.dataset.fx || performance.now() < sceneLockUntil) return;
     const now = performance.now(); if (now-hover.t<700) return;
     if (!orbWrap) return;
     const r = orbWrap.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
@@ -295,6 +318,8 @@
   /* ---------- 点击彩蛋 ---------- */
   let clicks = 0, clickT = 0;
   orbWrap.addEventListener('click', (e) => {
+    // 拖拽松手会紧跟着触发 click，用时间戳屏蔽，避免拖动时弹对话框
+    if (window.__bugbotJustDragged && performance.now() - window.__bugbotJustDragged < 260) return;
     markInteraction();
     const now = performance.now();
     if (now-clickT<900) clicks++; else clicks=1;
@@ -320,7 +345,8 @@
   });
   window.addEventListener('mouseup', () => {
     if (!dragging) return; dragging=false; delete orbWrap.dataset.drag;
-    if (moved) { markInteraction(); say('被你拖着走啦～'); }
+    // 拖拽结束只记交互，不弹对话气泡；对话框只在「点击」时出现
+    if (moved) { markInteraction(); window.__bugbotJustDragged = performance.now(); }
   });
 
   /* ---------- 卡片 3D 倾斜（惊喜） ---------- */
@@ -358,7 +384,7 @@
       if (r.top < innerHeight * 0.6 && r.bottom > 0) {
         featsSeen = true;
         setMood('happy'); playExpression('surprised', 1600);
-        say('哇，这么多本领！');
+        say(line('cards'));
       }
     }
   }, { passive: true });
@@ -368,7 +394,7 @@
   let kIdx = 0;
   window.addEventListener('keydown', (e) => {
     const k = e.key.length===1 ? e.key.toLowerCase() : e.key;
-    if (k === KONAMI[kIdx]) { kIdx++; if (kIdx===KONAMI.length) { kIdx=0; celebrate(); say('彩蛋被你找到啦！🎊'); } }
+    if (k === KONAMI[kIdx]) { kIdx++; if (kIdx===KONAMI.length) { kIdx=0; celebrate(); say(line('konami')); } }
     else kIdx = (k===KONAMI[0])?1:0;
   });
 
@@ -381,7 +407,7 @@
     scene = 'arrival';
     playExpression('waking', 700);
     setTimeout(() => playExpression('excited', 1200), 720);
-    setTimeout(() => { say('嗨！我是 BugBot ~'); }, 300);
+    setTimeout(() => { say(line('hello')); }, 300);
   }, 260);
 
   /* ---------- 主循环 ---------- */
@@ -424,16 +450,38 @@
 
   /* 场景化表情：按语义名触发表情，保证"什么场景出什么表情" */
   function emote(sceneName, hold) {
-    const name = SCENE_EXPR[sceneName] || (EXPR[sceneName] ? sceneName : null);
+    let name = SCENE_EXPR[sceneName] || (EXPR[sceneName] ? sceneName : null);
     if (!name) return false;
+    // 头晕场景：dizzy / confused 随机二选一
+    if (sceneName === 'dizzy' || name === 'dizzy') name = Math.random() < .5 ? 'dizzy' : 'confused';
     const h = Number.isFinite(hold) ? hold : (name === 'celebrate' ? CELEBRATE_MS + 400 : 2600);
     if (name === 'celebrate') { celebrate(); return true; }
-    if (name === 'surprised' || name === 'blocked') setMood('happy');
+    if (name === 'surprised' || name === 'blocked' || name === 'waking') setMood('happy');
+    // 睡眠/待机直接进对应情绪机状态
+    if (name === 'sleeping') { setMood('sleeping'); }
     playExpression(name, h);
+    sceneLockUntil = performance.now() + h;
+    markInteraction();
     return true;
   }
+
+  /* 球体颜色切换：白球 ↔ 黑球（符号颜色随球体反转） */
+  function setBallColor(dark) {
+    if (!orbWrap) return;
+    window.__ballDark = !!dark;
+    if (dark) orbWrap.dataset.ball = 'dark'; else delete orbWrap.dataset.ball;
+    const label = $('#ballToggleLabel');
+    if (label) {
+      const en = window.__bugbotI18n && window.__bugbotI18n.lang && window.__bugbotI18n.lang() === 'en';
+      label.textContent = en ? (dark ? 'Black' : 'White') : (dark ? '黑球' : '白球');
+    }
+  }
+  const ballToggle = $('#ballToggle');
+  if (ballToggle) ballToggle.addEventListener('click', () => setBallColor(orbWrap.dataset.ball !== 'dark'));
+
   window.__bugbotFx = {
     celebrate, confetti: confettiBurst, expression: playExpression,
-    emote, scenes: Object.keys(SCENE_EXPR), expressionCount: Object.keys(EXPR).length
+    emote, scenes: Object.keys(SCENE_EXPR), expressionCount: Object.keys(EXPR).length,
+    setBallColor, getBallColor: () => (orbWrap && orbWrap.dataset.ball === 'dark') ? 'dark' : 'light'
   };
 })();
