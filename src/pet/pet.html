@@ -1,87 +1,101 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <title>BugBot</title>
   <link rel="stylesheet" href="pet.css" />
 </head>
 <body>
-  <div class="pet" id="pet">
-    <svg class="bot" id="bot" viewBox="0 0 200 200" role="img" aria-label="BugBot">
-      <defs>
-        <radialGradient id="bodyG" cx="32%" cy="26%" r="80%">
-          <stop offset="0%" stop-color="#ffffff"/>
-          <stop offset="44%" stop-color="#f3f6fc"/>
-          <stop offset="74%" stop-color="#dfe6f2"/>
-          <stop offset="100%" stop-color="#c7d1e3"/>
-        </radialGradient>
-        <radialGradient id="eyeG" cx="40%" cy="28%" r="78%">
-          <stop offset="0%" stop-color="#333d52"/>
-          <stop offset="60%" stop-color="#161d2b"/>
-          <stop offset="100%" stop-color="#080c14"/>
-        </radialGradient>
-        <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
-          <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#1b2230" flood-opacity="0.16"/>
-        </filter>
-        <clipPath id="clipL"><ellipse id="clipElL" cx="74" cy="92" rx="21" ry="27"/></clipPath>
-        <clipPath id="clipR"><ellipse id="clipElR" cx="126" cy="92" rx="21" ry="27"/></clipPath>
-      </defs>
+  <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成（逐字照搬 presentation-xjtlu02） -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="liquid-glass" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.0055 0.011" numOctaves="2" seed="8" result="noise">
+          <animate attributeName="baseFrequency" dur="16s" values="0.0055 0.011;0.008 0.007;0.0055 0.011" repeatCount="indefinite" />
+        </feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="16" xChannelSelector="R" yChannelSelector="G" result="warp" />
+        <feGaussianBlur in="warp" stdDeviation="0.35" result="soft" />
+        <feSpecularLighting in="soft" surfaceScale="7" specularConstant="0.85" specularExponent="24" lighting-color="#ffffff" result="spec">
+          <fePointLight id="glass-light" x="180" y="80" z="180" />
+        </feSpecularLighting>
+        <feComposite in="spec" in2="soft" operator="in" result="specMask" />
+        <feBlend in="soft" in2="specMask" mode="screen" />
+      </filter>
 
-      <!-- 身体 -->
-      <circle class="body" cx="100" cy="104" r="78" fill="url(#bodyG)" stroke="#d5ddeb" stroke-width="1.5" filter="url(#soft)"/>
+      <filter id="liquid-orb" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="n" />
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="alphaBlur" />
+        <feSpecularLighting in="alphaBlur" surfaceScale="16" specularConstant="1.05" specularExponent="30" lighting-color="#ffffff" result="orbSpec">
+          <fePointLight id="orb-light" x="140" y="70" z="210" />
+        </feSpecularLighting>
+        <feComposite in="orbSpec" in2="d" operator="in" result="orbSpecMask" />
+        <feBlend in="d" in2="orbSpecMask" mode="screen" />
+      </filter>
 
-      <!-- 装饰态：thinking 的小问号 -->
-      <g class="decor thinking" id="decorThink" aria-hidden="true">
-        <text x="150" y="52" font-size="30" fill="#7c8aa5" font-family="sans-serif" font-weight="700">?</text>
-      </g>
-      <!-- 装饰态：busy 的小闪电 -->
-      <g class="decor busy-deco" id="decorBusy" aria-hidden="true">
-        <text x="146" y="54" font-size="26" fill="#e0a23c" font-family="sans-serif">⚡</text>
-      </g>
-      <!-- 装饰态：开心的小爱心 -->
-      <g class="decor happy-deco" id="decorHappy" aria-hidden="true">
-        <text x="150" y="50" font-size="22" fill="#ef7b90" font-family="sans-serif">♥</text>
-      </g>
+      <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
+        <stop offset="0%" stop-color="#ffffff" />
+        <stop offset="42%" stop-color="#f4f6fb" stop-opacity="0.96" />
+        <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
+        <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
+      </radialGradient>
+      <!-- 大黑眼睛：深墨渐变，白色瞳孔在里面 -->
+      <radialGradient id="eye-fill" cx="42%" cy="30%" r="76%">
+        <stop offset="0%" stop-color="#303a4f" />
+        <stop offset="58%" stop-color="#171e2d" />
+        <stop offset="100%" stop-color="#090d16" />
+      </radialGradient>
+      <clipPath id="eye-clip-l"><ellipse id="eye-clip-ell-l" cx="158" cy="170" rx="30" ry="38" /></clipPath>
+      <clipPath id="eye-clip-r"><ellipse id="eye-clip-ell-r" cx="262" cy="170" rx="30" ry="38" /></clipPath>
+    </defs>
+  </svg>
 
-      <!-- 眼睛 -->
+  <div class="orb-wrap" id="orb-wrap" data-docked="true">
+    <svg class="hero-orb" viewBox="0 0 420 420" role="img" aria-label="BugBot">
+      <circle cx="210" cy="210" r="158" fill="url(#orb-body)" filter="url(#liquid-orb)" />
+      <!-- BugBot 的眼睛（GrokBot 风格）：黑色大眼睛 + 白色瞳孔。 -->
       <g class="eyes">
         <g class="eye eye-l">
-          <ellipse class="eyeball" id="ballL" cx="74" cy="92" rx="21" ry="27" fill="url(#eyeG)"/>
-          <g clip-path="url(#clipL)">
-            <g class="pupil" id="pupilL">
-              <ellipse class="shine" cx="80" cy="84" rx="6.5" ry="10" fill="#fff"/>
-              <circle class="spark" cx="70" cy="99" r="2.6" fill="#fff" opacity="0.75"/>
+          <g class="eye-look">
+            <ellipse class="eyeball" id="eyeball-l" cx="158" cy="170" rx="30" ry="38" fill="url(#eye-fill)" />
+            <g clip-path="url(#eye-clip-l)">
+              <g class="pupil-group" id="pupil-l">
+                <rect class="pupil-white" id="pupil-white-l" x="151" y="155" width="14" height="30" rx="7" />
+              </g>
             </g>
+            <ellipse class="eye-rim" id="eye-rim-l" cx="158" cy="170" rx="30" ry="38" />
           </g>
-          <ellipse class="rim" id="rimL" cx="74" cy="92" rx="21" ry="27" fill="none"/>
         </g>
         <g class="eye eye-r">
-          <ellipse class="eyeball" id="ballR" cx="126" cy="92" rx="21" ry="27" fill="url(#eyeG)"/>
-          <g clip-path="url(#clipR)">
-            <g class="pupil" id="pupilR">
-              <ellipse class="shine" cx="132" cy="84" rx="6.5" ry="10" fill="#fff"/>
-              <circle class="spark" cx="122" cy="99" r="2.6" fill="#fff" opacity="0.75"/>
+          <g class="eye-look">
+            <ellipse class="eyeball" id="eyeball-r" cx="262" cy="170" rx="30" ry="38" fill="url(#eye-fill)" />
+            <g clip-path="url(#eye-clip-r)">
+              <g class="pupil-group" id="pupil-r">
+                <rect class="pupil-white" id="pupil-white-r" x="255" y="155" width="14" height="30" rx="7" />
+              </g>
             </g>
+            <ellipse class="eye-rim" id="eye-rim-r" cx="262" cy="170" rx="30" ry="38" />
           </g>
-          <ellipse class="rim" id="rimR" cx="126" cy="92" rx="21" ry="27" fill="none"/>
         </g>
       </g>
-
-      <!-- 嘴 -->
-      <path class="mouth" id="mouth" d="M86 140 Q100 154 114 140" fill="none" stroke="#59627a" stroke-width="4.5" stroke-linecap="round"/>
-
-      <!-- 腮红 -->
-      <g class="blush" id="blush" opacity="0">
-        <ellipse cx="58" cy="132" rx="10" ry="5" fill="#f3a9b6" opacity="0.55"/>
-        <ellipse cx="142" cy="132" rx="10" ry="5" fill="#f3a9b6" opacity="0.55"/>
+      <!-- 头晕：头顶金黄星星转圈 -->
+      <g class="dizzy-stars" id="dizzy-stars" aria-hidden="true">
+        <g class="star-orbit" id="star-orbit">
+          <g class="star" transform="translate(184 37) scale(0.9)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
+          <g class="star" transform="translate(210 22) scale(1.15)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
+          <g class="star" transform="translate(236 37) scale(0.9)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
+        </g>
       </g>
-
-      <!-- 困倦 Z -->
-      <text class="zzz" id="zzz" x="150" y="46" font-size="20" fill="#94a0b6" font-family="sans-serif" font-weight="700" opacity="0">z</text>
     </svg>
-
-    <div class="bubble" id="bubble" aria-live="polite"></div>
+    <!-- 庆祝时的真 3D 球：Canvas 球面投影渲染 -->
+    <canvas class="orb-3d-canvas" id="orb-3d-canvas" width="840" height="840" aria-hidden="true"></canvas>
+    <!-- 认真态：专注光环 -->
+    <svg class="focus-ring" id="focus-ring" viewBox="0 0 420 420" aria-hidden="true">
+      <circle cx="210" cy="210" r="176" fill="none" stroke="rgba(91,108,255,0.35)" stroke-width="2" stroke-dasharray="6 10" />
+      <circle cx="210" cy="210" r="188" fill="none" stroke="rgba(91,108,255,0.18)" stroke-width="1" />
+    </svg>
   </div>
+
   <script src="pet.js"></script>
 </body>
 </html>

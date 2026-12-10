@@ -1,5 +1,5 @@
 /* BugBot 主进程：窗口管理 / 本地记忆 / API / 文件生成 / DupGuard / 表情感知 */
-const { app, BrowserWindow, ipcMain, dialog, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, screen, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -23,6 +23,7 @@ let data = {
   downloads: [],
   events: [],
   language: LANG,
+  theme: 'auto',           // 图标主题：'auto'(跟随系统) | 'dark'(黑色) | 'light'(白色)
   platform: process.platform,
   petPos: null
 };
@@ -46,6 +47,40 @@ function persist() {
 // 事件记录器：只记录行为，供数字孪生/画像导出使用
 const events = createEventLog(data, persist);
 
+/* ---------------- 图标主题：跟随系统深浅色 ----------------
+   系统深色模式 → 黑色方块图标；系统浅色模式 → 白色方块图标 */
+function effectiveTheme() {
+  if (data.theme === 'dark' || data.theme === 'light') return data.theme;
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+function iconPathFor(theme) {
+  const resolved = theme || effectiveTheme();
+  const file = resolved === 'light' ? 'bugbot-light-1024.png' : 'bugbot-dark-1024.png';
+  return path.join(__dirname, 'assets', 'icons', file);
+}
+function applyAppIcon() {
+  try {
+    const theme = effectiveTheme();
+    const img = require('electron').nativeImage.createFromPath(iconPathFor(theme));
+    if (process.platform === 'darwin' && app.dock) {
+      app.dock.setIcon(img);
+    } else {
+      for (const key of Object.keys(wins)) {
+        const w = wins[key];
+        if (w && !w.isDestroyed()) w.setIcon(img);
+      }
+    }
+    for (const key of Object.keys(wins)) {
+      const w = wins[key];
+      if (w && !w.isDestroyed()) w.webContents.send('theme:changed', theme);
+    }
+  } catch (_) {}
+}
+// 系统主题变化时自动切换图标
+if (typeof nativeTheme.on === 'function') {
+  nativeTheme.on('updated', applyAppIcon);
+}
+
 /* ---------------- 窗口 ---------------- */
 const wins = {};
 function winQuery(langExtra = {}) {
@@ -58,6 +93,7 @@ function baseOpts(w, h, extra = {}) {
     height: h,
     show: false,
     autoHideMenuBar: true,
+    icon: iconPathFor(data.theme),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -304,6 +340,14 @@ async function confirmDuplicate(name) {
 function registerIpc() {
   ipcMain.handle('app:locale', () => LANG);
 
+  ipcMain.handle('theme:get', () => ({ pref: data.theme || 'auto', effective: effectiveTheme() }));
+  ipcMain.handle('theme:set', (e, theme) => {
+    data.theme = (theme === 'dark' || theme === 'light') ? theme : 'auto';
+    persist();
+    applyAppIcon();
+    return { ok: true, theme: data.theme, effective: effectiveTheme() };
+  });
+
   ipcMain.handle('pet:cursor', () => {
     try {
       const point = screen.getCursorScreenPoint();
@@ -535,6 +579,7 @@ if (!gotLock) {
     registerIpc();
     createPet();
     createMenu();
+    applyAppIcon();
     startFrontDetect();
   });
 

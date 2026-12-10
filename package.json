@@ -28,7 +28,7 @@
       "src/**/*"
     ],
     "mac": {
-      "icon": "assets/icon.icns",
+      "icon": "assets/icons/bugbot.icns",
       "target": [
         "dmg",
         "zip"
@@ -36,7 +36,10 @@
       "category": "public.app-category.utilities"
     },
     "win": {
-      "icon": "assets/icon.png"
+      "icon": "assets/icons/bugbot-dark-256.png"
+    },
+    "linux": {
+      "icon": "assets/icons/bugbot-dark-1024.png"
     },
     "dmg": {
       "contents": [
