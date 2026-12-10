@@ -145,6 +145,11 @@
   // 暴露给完整引擎调用
   window.__bugbotSay = say;
   window.__bugbotSpeeches = () => T.speeches;
+  // 暴露给体验模块（demo.js）：语言状态与切换
+  window.__bugbotI18n = {
+    lang: () => lang,
+    toggle: () => document.getElementById('langBtn').click()
+  };
 
   // 滚动进入
   function observeReveals() {
