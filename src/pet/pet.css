@@ -49,6 +49,29 @@ html, body {
 .orb-wrap[data-mood="dizzy"] .pupil-white,
 .orb-wrap[data-mood="shake"] .pupil-white { opacity: 0; }
 
+/* 表情装饰层（逐帧学习 grokbot 的标志性形态） */
+.fx-layer { pointer-events: none; }
+.fx-layer > g { opacity: 0; transition: opacity 0.16s ease; }
+.orb-wrap[data-fx="dots"]   #fxDots,
+.orb-wrap[data-fx="radar"]  #fxRadar,
+.orb-wrap[data-fx="bang"]   #fxBang,
+.orb-wrap[data-fx="wave"]   #fxWave,
+.orb-wrap[data-fx="blank"]  #fxBlank { opacity: 1; }
+.orb-wrap[data-fx] .eyes { transition: opacity 0.16s ease; }
+.orb-wrap[data-fx="dots"] .eyes,
+.orb-wrap[data-fx="radar"] .eyes,
+.orb-wrap[data-fx="bang"] .eyes,
+.orb-wrap[data-fx="wave"] .eyes,
+.orb-wrap[data-fx="blank"] .eyes { opacity: 0; }
+.fx-dots circle { fill: #8b94a6; }
+.fx-dots circle:nth-child(1) { opacity: .55; }
+.fx-dots circle:nth-child(2) { opacity: .75; }
+.fx-dots circle:nth-child(3) { opacity: 1; }
+.fx-radar circle { fill: none; stroke: #fff; stroke-width: 3; opacity: .35; }
+.fx-radar .fx-radar-core { fill: #fff; stroke: none; opacity: .95; }
+.fx-bang rect, .fx-bang circle { fill: #fff; }
+.fx-wave path { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; }
+
 /* 头晕金星 */
 .dizzy-stars { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }
 .orb-wrap[data-mood="dizzy"] .dizzy-stars { opacity: 1; }
