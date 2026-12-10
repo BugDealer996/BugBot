@@ -11,7 +11,7 @@
   const {
     Spring, BlinkEngine, EXPR, POOLS, BORED_EYE, SCENE_EXPR,
     TIMING, EYE_OPEN_RY, createRng, resolveSceneExpression,
-    applyFx, bakedEyeFor, renderEyeGeometry, renderEyeArt
+    applyFx, bakedEyeFor, renderEyeGeometry, renderEyeArt, poseFor
   } = C;
   const {
     DIZZY_MS, SHAKE_MS, WAKING_MS, CELEBRATE_MS,
@@ -25,7 +25,7 @@
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let dizzyUntil = 0, shakeUntil = 0, wakingUntil = 0, celebrateSpinFrom = 0;
-  let spinCharge = 0;
+  let spinCharge = 0, dizzyCooldownUntil = 0;
   let lastInteraction = performance.now();
   function markInteraction() { lastInteraction = performance.now(); }
 
@@ -43,6 +43,9 @@
   const pupilScale = new Spring(1, 0.14, 0.72);
   const tilt = new Spring(0, 0.12, 0.78), eyeShiftY = new Spring(0, 0.12, 0.78);
   const followX = new Spring(0, 0.3, 0.68), followY = new Spring(0, 0.3, 0.68);
+  // 体态弹簧：同一张认证脸，靠身体动作区分「抬头一惊」与「拖拽侧倾」
+  const poseTilt = new Spring(0, 0.14, 0.74), poseLift = new Spring(0, 0.14, 0.74);
+  const poseSX = new Spring(1, 0.16, 0.72), poseSY = new Spring(1, 0.16, 0.72);
   let gazeProximity = 0;
 
   function startBlink(double = false) {
@@ -58,6 +61,10 @@
     openL.set(e[0]); openR.set(e[1]);
     gazeX.set(e[2]); gazeY.set(e[3]);
     pupilScale.set(e[4]); tilt.set(e[5]); eyeShiftY.set(e[6]);
+    const pose = poseFor(name);
+    poseTilt.set(pose ? pose.tilt : 0); poseLift.set(pose ? pose.liftY : 0);
+    poseSX.set(pose ? pose.scaleX : 1); poseSY.set(pose ? pose.scaleY : 1);
+    if (orbWrap) { if (pose) orbWrap.dataset.pose = name; else delete orbWrap.dataset.pose; }
     applyFx(orbWrap, name);
   }
   applyExpression('happy');
@@ -71,12 +78,11 @@
   function playExpression(name, hold = 2600) { applyExpression(name); holdingUntil = performance.now() + hold; }
 
   function enterDizzy(now) {
-    spinCharge = 0; blinker.cancel(); dizzyUntil = now + DIZZY_MS; shakeUntil = 0; wakingUntil = 0;
+    spinCharge = 0; dizzyCooldownUntil = now + 8000;
+    blinker.cancel(); dizzyUntil = now + DIZZY_MS; shakeUntil = 0; wakingUntil = 0;
     setMood('dizzy');
-    playExpression('blocked', 420);
-    // 头晕：dizzy(X眼) / confused 随机二选一
-    const pick = Math.random() < .5 ? 'dizzy' : 'confused';
-    setTimeout(() => { if (orbWrap && orbWrap.dataset.mood === 'dizzy') playExpression(pick, DIZZY_MS - 420); }, 420);
+    // 头晕固定八字眼（蝴蝶结），不随机切换，避免"头晕专场"闪烁
+    playExpression('dizzy', DIZZY_MS);
   }
 
   /* ---------- 场景轮换（照搬，桌面无 modal，简化） ---------- */
@@ -144,13 +150,13 @@
           followY.set(ny * 14 * gazeProximity);
           orbX.set(nx * 6 * gazeProximity);
           orbY.set(ny * 5 * gazeProximity);
-          // 高速甩动累计 → 头晕（照搬阈值）
+          // 高速甩动累计 → 头晕（与网页版一致：高阈值 + 8s 冷却）
           const now = performance.now();
           const dt = Math.max(10, now - (pollCursor._lt || now));
           const distMove = Math.hypot(cursorPoint.x - (pollCursor._lx || cursorPoint.x), cursorPoint.y - (pollCursor._ly || cursorPoint.y));
           const speed = distMove / dt;
           const inCycle = orbWrap && /^(dizzy|shake|waking)$/.test(orbWrap.dataset.mood);
-          if (speed > 0.45 && !inCycle) {
+          if (speed > 0.8 && !inCycle && now > dizzyCooldownUntil) {
             spinCharge = Math.min(SPIN_CHARGE_MS, spinCharge + dt);
             if (spinCharge >= SPIN_CHARGE_MS) enterDizzy(now);
           }
@@ -177,6 +183,7 @@
     const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
       if (!dragMoved) { dragMoved = true; setMood('happy'); playExpression('dragging', 1200); }
+      poseTilt.set(dx >= 0 ? 14 : -14); // 顺着拖动方向侧倾，和 notifying 的抬头明显区分
       const nx = dragStart.win.x + dx, ny = dragStart.win.y + dy;
       if (typeof api.invoke === 'function') api.invoke('pet:move', { x: nx, y: ny });
     }
@@ -184,7 +191,11 @@
   window.addEventListener('mouseup', () => {
     if (!dragging) return;
     dragging = false;
-    if (dragMoved) { markInteraction(); }
+    if (dragMoved) {
+      markInteraction();
+      // 松手回弹：体态弹簧从侧倾/挤压弹回中立
+      poseTilt.set(0); poseLift.set(0); poseSX.set(1); poseSY.set(1);
+    }
     else if (typeof api.invoke === 'function') { api.invoke('pet:click'); }  // 左键点击 → 四选项菜单
   });
 
@@ -294,7 +305,13 @@
     if (orbWrap) {
       const breathe = Math.sin(t * 1.1) * 3;
       let wobble = 0, shakeX = 0;
-      if (now < dizzyUntil) wobble = Math.sin(t * 16) * 4.5;
+      if (now < dizzyUntil) {
+        // 缓慢晃头两下并逐渐收住，比原来的高频抖动自然得多
+        const p = clamp((now - (dizzyUntil - DIZZY_MS)) / DIZZY_MS, 0, 1);
+        const decay = 1 - p * 0.55;
+        wobble = Math.sin(p * Math.PI * 4) * 9 * decay;
+        shakeX = Math.sin(p * Math.PI * 8) * 3 * decay;
+      }
       else if (orbWrap.dataset.mood === 'shake') {
         const p = clamp((shakeUntil - now) / SHAKE_MS, 0, 1);
         wobble = Math.sin(t * 26) * 15 * p; shakeX = Math.sin(t * 22) * 26 * p;
@@ -305,7 +322,7 @@
         if (sp >= 1) { celebrateSpinFrom = 0; if (orbWrap) delete orbWrap.dataset.spinning; }
         else { const e = sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2; spinDeg = e * 720; }
       }
-      orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX).toFixed(2)}px, ${(orbY.step() + breathe).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble + spinDeg).toFixed(2)}deg)`;
+      orbWrap.style.transform = `translate3d(${(orbX.step() + shakeX).toFixed(2)}px, ${(orbY.step() + breathe + poseLift.step()).toFixed(2)}px, 0) rotate(${(orbX.value * 0.35 + wobble + spinDeg + poseTilt.step()).toFixed(2)}deg) scale(${poseSX.step().toFixed(3)}, ${poseSY.step().toFixed(3)})`;
     }
     {
       // eyes —— 渲染逻辑统一由 BugBotCore 提供，这里只算 gaze 参数
@@ -338,8 +355,6 @@
         delete orbWrap.dataset.eyeart;
       }
     }
-    const starOrbit = $('#star-orbit');
-    if (starOrbit) starOrbit.style.animationDuration = (now < dizzyUntil) ? '0.55s' : '1.1s';
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
