@@ -28,11 +28,14 @@ const MAIN_FILES = [
   'landing/bugbot-core.js',
   'landing/demo.js',
   'landing/grok-eyes.js',
+  'landing/qrcode.js',
+  'landing/spark.js',
   'landing/index.html',
   'landing/styles.css',
   'scripts/sync-core.js',
   'scripts/test-refactor.js',
   'scripts/test-delivery.js',
+  'scripts/test-all.js',
   'scripts/check-download.js',
   'scripts/push-github.js'
 ];
@@ -45,6 +48,8 @@ const PAGES_FILES = [
   ['landing/bugbot-core.js', 'bugbot-core.js'],
   ['landing/grok-eyes.js', 'grok-eyes.js'],
   ['landing/demo.js', 'demo.js'],
+  ['landing/qrcode.js', 'qrcode.js'],
+  ['landing/spark.js', 'spark.js'],
   ['landing/assets/bugbot.svg', 'assets/bugbot.svg'],
   ['landing/assets/bugbot-light.svg', 'assets/bugbot-light.svg'],
   ['landing/assets/bugbot-dark.svg', 'assets/bugbot-dark.svg']
