@@ -27,9 +27,74 @@
   const orbWrap = $('#orbWrap');
   const orb = $('#heroBot');
   if (!orbWrap || !orb) return;
-  const eL = { look: $('.eye-l .eye-look'), ball: $('#eyeball-l'), rim: $('#eye-rim-l'), clip: $('#eye-clip-ell-l'), white: $('#pupil-white-l'), pupil: $('#pupil-l') };
-  const eR = { look: $('.eye-r .eye-look'), ball: $('#eyeball-r'), rim: $('#eye-rim-r'), clip: $('#eye-clip-ell-r'), white: $('#pupil-white-r'), pupil: $('#pupil-r') };
+  const eL = { look: $('.eye-l .eye-look'), ball: $('#eyeball-l'), rim: $('#eye-rim-l'), clip: $('#eye-clip-ell-l'), white: $('#pupil-white-l'), pupil: $('#pupil-l'), art: $('#eye-art-l'), artClip: $('#eye-art-clippath-l'), artPupil: $('#art-pupil-l') };
+  const eR = { look: $('.eye-r .eye-look'), ball: $('#eyeball-r'), rim: $('#eye-rim-r'), clip: $('#eye-clip-ell-r'), white: $('#pupil-white-r'), pupil: $('#pupil-r'), art: $('#eye-art-r'), artClip: $('#eye-art-clippath-r'), artPupil: $('#art-pupil-r') };
   const OPEN_RY = 38;
+
+  /* ---------- 认证眼形：贝塞尔路径（逐帧学习 grokbot 53 状态画廊） ----------
+     认证里每个表情是特定形状，不是椭圆缩放。这里按语义生成 path 的 d。
+     坐标：左眼 cx=158 右眼 cx=262, cy=170。应用时带 open(眨眼)与 gaze(跟随)。 */
+  const EYE_SHAPE = {
+    // 竖椭圆（认证 happy/idle 基础形）：饱满竖向
+    oval:  (x,y,rx,ry)=>`M${x} ${y-ry} C${x+rx*.68} ${y-ry} ${x+rx} ${y-ry*.55} ${x+rx} ${y} C${x+rx} ${y+ry*.55} ${x+rx*.68} ${y+ry} ${x} ${y+ry} C${x-rx*.68} ${y+ry} ${x-rx} ${y+ry*.55} ${x-rx} ${y} C${x-rx} ${y-ry*.55} ${x-rx*.68} ${y-ry} ${x} ${y-ry} Z`,
+    // 大竖椭圆（认证 surprised 惊讶）
+    wide:  (x,y,rx,ry)=>`M${x} ${y-ry} C${x+rx*.7} ${y-ry} ${x+rx} ${y-ry*.45} ${x+rx} ${y} C${x+rx} ${y+ry*.45} ${x+rx*.7} ${y+ry} ${x} ${y+ry} C${x-rx*.7} ${y+ry} ${x-rx} ${y+ry*.45} ${x-rx} ${y} C${x-rx} ${y-ry*.45} ${x-rx*.7} ${y-ry} ${x} ${y-ry} Z`,
+    // 饱满弯月 ^（认证 excited/laughing）：厚实的拱形，不是细线
+    arch:  (x,y,rx,ry)=>`M${x-rx} ${y+ry*.36} C${x-rx*.8} ${y-ry*.5} ${x-rx*.35} ${y-ry*.92} ${x} ${y-ry*.92} C${x+rx*.35} ${y-ry*.92} ${x+rx*.8} ${y-ry*.5} ${x+rx} ${y+ry*.36} C${x+rx*.55} ${y+ry*.1} ${x+rx*.2} ${y-ry*.02} ${x} ${y-ry*.02} C${x-rx*.2} ${y-ry*.02} ${x-rx*.55} ${y+ry*.1} ${x-rx} ${y+ry*.36} Z`,
+    // 圆点（认证 curious/computing）：饱满小圆
+    dot:   (x,y,rx,ry)=>`M${x} ${y-ry*.42} C${x+rx*.55} ${y-ry*.42} ${x+rx*.55} ${y+ry*.42} ${x} ${y+ry*.42} C${x-rx*.55} ${y+ry*.42} ${x-rx*.55} ${y-ry*.42} ${x} ${y-ry*.42} Z`,
+    // 生气眉（认证 angry）：内八的粗短眉，可爱版
+    line:  (x,y,rx,ry)=>`M${x-rx*.95} ${y-ry*.05} Q${x} ${y+ry*.14} ${x+rx*.95} ${y-ry*.32} L${x+rx*.95} ${y-ry*.02} Q${x} ${y+ry*.44} ${x-rx*.95} ${y+ry*.25} Z`,
+    // X 叉眼（认证 confused/dizzy）：饱满交叉
+    cross: (x,y,rx,ry)=>`M${x-rx*.85} ${y-ry*.85} L${x-rx*.38} ${y-ry*.85} L${x} ${y-ry*.08} L${x+rx*.38} ${y-ry*.85} L${x+rx*.85} ${y-ry*.85} L${x} ${y+ry*.3} Z M${x+rx*.85} ${y-ry*.85} L${x+rx*.38} ${y-ry*.85} L${x} ${y-ry*.08} L${x-rx*.38} ${y-ry*.85} L${x-rx*.85} ${y-ry*.85} L${x} ${y+ry*.3} Z`,
+    // 难过八字（认证 sad）：饱满下垂弧，圆润可爱
+    sad:   (x,y,rx,ry)=>`M${x-rx} ${y-ry*.5} Q${x-rx*.55} ${y+ry*.1} ${x} ${y+ry*.12} Q${x+rx*.55} ${y+ry*.1} ${x+rx} ${y-ry*.5} Q${x+rx*.62} ${y+ry*.72} ${x} ${y+ry*.68} Q${x-rx*.62} ${y+ry*.72} ${x-rx} ${y-ry*.5} Z`,
+    // 斜眼（认证 suspicious/proud/shy）：配 transform rotate
+    slant: (x,y,rx,ry)=>`M${x} ${y-ry} C${x+rx*.68} ${y-ry} ${x+rx} ${y-ry*.55} ${x+rx} ${y} C${x+rx} ${y+ry*.55} ${x+rx*.68} ${y+ry} ${x} ${y+ry} C${x-rx*.68} ${y+ry} ${x-rx} ${y+ry*.55} ${x-rx} ${y} C${x-rx} ${y-ry*.55} ${x-rx*.68} ${y-ry} ${x} ${y-ry} Z`
+  };
+  function eyePath(kind, x, y, rx, ry){ return (EYE_SHAPE[kind] || EYE_SHAPE.oval)(x, y, rx, ry); }
+
+  /* 表情 → 认证眼形映射（逐帧学习 grokbot 53 状态画廊）
+     kind: oval竖瞳/wide大竖瞳/arch弯月/dot圆点/line横线/cross叉眼/sad八字/slant斜眼
+     cycle: 认证里某些表情在两种眼形间循环 */
+  const EYE_ART = {
+    idle:{kind:'idle-cycle'}, happy:{kind:'oval'}, excited:{kind:'arch'}, laughing:{kind:'arch'},
+    proud:{kind:'slant',rot:-18}, curious:{kind:'dot',asym:1}, playful:{kind:'oval'},
+    shy:{kind:'slant',rot:14}, surprised:{kind:'wide'}, suspicious:{kind:'slant',rot:-16},
+    angry:{kind:'line'}, confused:{kind:'confused-cycle'}, sad:{kind:'sad'},
+    drowsy:{kind:'line'}, bored:{kind:'line'}, sleepy:{kind:'line'}, sleeping:{kind:'line'},
+    scared:{kind:'wide'}, blocked:{kind:'sad'}, failed:{kind:'sad'}, finished:{kind:'arch'},
+   approving:{kind:'arch'}, celebrate:{kind:'arch'}, waking:{kind:'wide'},
+    listening:{kind:'arch'}, streaming:{kind:'oval'}, searching:{kind:'dot'},
+    reading:{kind:'oval'}, working:{kind:'oval'}, coding:{kind:'slant',rot:-12},
+    running:{kind:'dot'}, computing:{kind:'dot'}, controlling:{kind:'wide'}, waiting:{kind:'dot'},
+    thinking:{kind:'dot'}, radar:{kind:'dot'}, progress:{kind:'dot'}, loading:{kind:'dot'},
+    dictating:{kind:'dot'}, sending:{kind:'dot'}, receiving:{kind:'dot'}, uploading:{kind:'dot'},
+    writing:{kind:'line'}, alerting:{kind:'wide'}, bouncing:{kind:'arch'}, humming:{kind:'arch'},
+    notifying:{kind:'wide'}, dragging:{kind:'wide'}, focused:{kind:'oval'}, calm:{kind:'arch'},
+    inspecting:{kind:'dot',asym:1}, squinted:{kind:'line'}, orbit:{kind:'dot'},
+    spawning:{kind:'wide'}, 'powering-down':{kind:'line'}, shake:{kind:'sad'},
+    showcase:{kind:'slant',rot:-10}, turntable:{kind:'line'}, dizzy:{kind:'cross'},
+    logo:{kind:'oval'}
+  };
+  let currentExpr = 'happy';
+  const GE = () => (typeof window !== 'undefined' ? window.GROK_EYES : null);
+  /* 认证眼形：直接使用由 grok-player 烘焙出的真实 SVG 路径。
+     个别表情在认证里是动态循环（闲时眨眼、confused 在叉眼/竖瞳间切换），这里保留循环。 */
+  function bakedEyeFor(name, now){
+    if(!GE()) return null;
+    let expr = name;
+    if(name === 'confused' || name === 'dizzy' || name === 'shake'){
+      expr = Math.floor(now/850)%2 ? 'neutral' : 'confused';
+    } else if(name === 'idle' || name === 'drowsy' || name === 'bored' || name === 'standby'){
+      expr = Math.floor(now/2600)%4 === 1 ? 'squinted' : 'neutral';
+    }
+    const baked = GE().get(expr);
+    if(!baked) return null;
+    return { expr, baked, hasPupil: GE().hasPupil(expr) };
+  }
+  /* 兼容旧调用：保留 eyeArtFor 名称但返回烘焙数据 */
+  function eyeArtFor(name, now){ return bakedEyeFor(name, now); }
   const openL = new Spring(1, 0.16, 0.66), openR = new Spring(1, 0.16, 0.66);
   const gazeX = new Spring(0, 0.2, 0.66), gazeY = new Spring(0, 0.2, 0.66);
   const pupilScale = new Spring(1, 0.14, 0.72);
@@ -116,13 +181,17 @@
     writing:'bang', alerting:'bang',
     dictating:'wave', streaming:'wave',
     progress:'progress', loading:'progress', uploading:'upload', sending:'upload',
-    celebrate:'blank', dizzy:'cross',
-    orbit:'', bouncing:'', turntable:'', humming:'', calm:''
+    dizzy:'cross',
+    // celebrate 不再用 blank 纯黑圆（那是没有表情的黑点，非常突兀）；改由带眼睛的黑水晶球转圈表达
+    celebrate:'', orbit:'', bouncing:'', turntable:'', humming:'', calm:''
   };
   function applyExpression(n) {
+    currentExpr = n;
     const e = EXPR[n] || EXPR.idle;
     openL.set(e[0]); openR.set(e[1]); gazeX.set(e[2]); gazeY.set(e[3]); pupilScale.set(e[4]); tilt.set(e[5]); shiftY.set(e[6]);
     if (orbWrap) { const fxName = FX_MAP[n] || ''; if (fxName) orbWrap.dataset.fx = fxName; else delete orbWrap.dataset.fx; }
+    // 把此刻情绪摆到首屏状态徽章上（隐藏彩蛋可视化）
+    if (typeof window.__bugbotMood === 'function') window.__bugbotMood(n);
   }
   applyExpression('happy');
   function playExpression(n, hold = 2600) { applyExpression(n); holdingUntil = performance.now() + hold; }
@@ -187,24 +256,12 @@
   }
   function draw3D(sp){
     if(!x3||!c3)return; const W=c3.width,H=c3.height,cx=W/2,cy=H/2,R=W*.376;
-    x3.clearRect(0,0,W,H); const th=sp*720*Math.PI/180;
-    const body=x3.createRadialGradient(cx-R*.34,cy-R*.36,R*.06,cx+R*.06,cy+R*.1,R*1.18);
-    body.addColorStop(0,'#fff');body.addColorStop(.34,'#fbfcfe');body.addColorStop(.62,'#eef2f9');body.addColorStop(.84,'#dde4f1');body.addColorStop(1,'#c6d0e3');
-    x3.save();x3.beginPath();x3.arc(cx,cy,R,0,Math.PI*2);x3.fillStyle=body;x3.fill();x3.clip();
-    const sh=x3.createLinearGradient(cx-R,cy,cx+R,cy);sh.addColorStop(0,'rgba(150,166,196,.05)');sh.addColorStop(.5,'rgba(255,255,255,0)');sh.addColorStop(1,'rgba(120,140,180,.2)');x3.fillStyle=sh;x3.fillRect(cx-R,cy-R,R*2,R*2);
-    const ex=cExpr(sp),lat=-.20,lon0=[-.32,.32],rxB=R*.165,ryB=R*.165,eyeY=cy+R*Math.sin(lat);
-    for(let i=0;i<2;i++){
-      const lon=lon0[i]+th,cl=Math.cos(lon),sl=Math.sin(lon),z=cl*Math.cos(lat);if(z<=.02)continue;
-      const exx=cx+R*Math.cos(lat)*sl,rx=Math.max(1,rxB*Math.abs(cl)),ry=ryB*(.76+.24*z);
-      const wink=i===0?ex.winkL:0,bl=Math.min(1,ex.blink+wink),su=ex.surprise*(1-bl),aS=(1-bl)*(1-su);
-      const eg=x3.createLinearGradient(exx,eyeY-ry*1.2,exx,eyeY+ry*.7);eg.addColorStop(0,'#2b3449');eg.addColorStop(.55,'#171e2d');eg.addColorStop(1,'#090d16');
-      if(aS>.01){x3.save();x3.globalAlpha=aS;smilePath(x3,exx,eyeY,rx,ry);x3.fillStyle=eg;x3.fill();x3.restore();}
-      if(bl>.01){x3.save();x3.globalAlpha=bl;x3.beginPath();x3.moveTo(exx-rx*.88,eyeY+ry*.16);x3.quadraticCurveTo(exx,eyeY-ry*.62,exx+rx*.88,eyeY+ry*.16);x3.lineWidth=ry*.34;x3.lineCap='round';x3.strokeStyle=eg;x3.stroke();x3.restore();}
-      if(su>.01){x3.save();x3.globalAlpha=su;x3.beginPath();x3.ellipse(exx,eyeY,rx*.92,ry*1.16,0,0,Math.PI*2);x3.fillStyle=eg;x3.fill();x3.beginPath();x3.ellipse(exx,eyeY+ry*.1,Math.max(.9,rx*.24),ry*.52,0,0,Math.PI*2);x3.fillStyle='#fff';x3.fill();x3.restore();}
-    }
-    x3.restore();
-    const gl=x3.createRadialGradient(cx-R*.42,cy-R*.46,0,cx-R*.42,cy-R*.46,R*.5);gl.addColorStop(0,'rgba(255,255,255,.92)');gl.addColorStop(.45,'rgba(255,255,255,.28)');gl.addColorStop(1,'rgba(255,255,255,0)');
-    x3.save();x3.beginPath();x3.arc(cx,cy,R,0,Math.PI*2);x3.clip();x3.fillStyle=gl;x3.fillRect(cx-R,cy-R,R*2,R*2);x3.restore();
+    x3.clearRect(0,0,W,H);
+    // 用户选定：庆祝球 = 干净的纯黑圆（视频右侧同款），无眼睛无纹理无高光。
+    // 用轻微缩放+浮动表达"庆祝的动感"，3 秒后平滑回到正常有表情的球。
+    const pulse = 1 + Math.sin(sp*Math.PI*4)*0.05;
+    const floatY = Math.sin(sp*Math.PI*2)*R*0.04;
+    x3.beginPath(); x3.arc(cx,cy+floatY,R*pulse,0,Math.PI*2); x3.fillStyle='#0a0d16'; x3.fill();
   }
   const CELEBRATE_MS = 3000; let celebrateFrom = 0;
   function celebrate() {
@@ -212,7 +269,12 @@
     setMood('celebrate'); playExpression('celebrate', CELEBRATE_MS + 400);
     celebrateFrom = performance.now(); orbWrap.dataset.spinning = 'true';
     say(line('celebrate'));
-    setTimeout(() => { celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy'); }, CELEBRATE_MS);
+    setTimeout(() => {
+      celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy');
+      // 庆祝转圈结束：直接落到一个有表情的姿态，别露出 blank 那个纯黑圆
+      delete orbWrap.dataset.fx;
+      applyExpression('happy'); holdingUntil = performance.now() + 1400;
+    }, CELEBRATE_MS);
   }
 
   /* ---------- 彩纸 + 环境粒子（惊喜） ---------- */
@@ -425,8 +487,8 @@
     const introS = introScale < 1 ? ` scale(${introScale.toFixed(3)})` : '';
     orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble).toFixed(2)}deg)${introS}`;
     // eyes
-    let ol,orr;
-    if (blink) { const f=stepBlink(now); if (f==null){ol=clamp(openL.step(),.04,1.3);orr=clamp(openR.step(),.04,1.3);}else{ol=clamp(blink.bL*f,.04,1.4);orr=clamp(blink.bR*f,.04,1.4);openL.value=ol;openR.value=orr;} }
+    let ol,orr, blinkF = null;
+    if (blink) { const f=stepBlink(now); blinkF=f; if (f==null){ol=clamp(openL.step(),.04,1.3);orr=clamp(openR.step(),.04,1.3);}else{ol=clamp(blink.bL*f,.04,1.4);orr=clamp(blink.bR*f,.04,1.4);openL.value=ol;openR.value=orr;} }
     else { ol=clamp(openL.step(),.04,1.3);orr=clamp(openR.step(),.04,1.3); }
     const ryL=OPEN_RY*ol, ryR=OPEN_RY*orr;
     eL.ball.setAttribute('ry',ryL.toFixed(2)); eL.rim.setAttribute('ry',ryL.toFixed(2)); eL.clip.setAttribute('ry',ryL.toFixed(2));
@@ -436,10 +498,32 @@
     const drx=(Math.sin(t*.83)*.5+Math.sin(t*1.71)*.28)*ew, dry=(Math.cos(t*.71)*.42+Math.cos(t*1.33)*.22)*ew;
     const gx=clamp(gazeX.value,-12,12)*ew+followX.step()+drx, gy=clamp(gazeY.value,-12,12)*ew+followY.step()+dry;
     const mx=15, my=Math.max(2,Math.min(ryL,ryR)-17), px=clamp(gx,-mx,mx), py=clamp(gy,-my,my);
-    if(eL.look)eL.look.style.transform=`translateY(${sy.toFixed(2)}px) rotate(${tl.toFixed(2)}deg)`;
-    if(eR.look)eR.look.style.transform=`translateY(${sy.toFixed(2)}px) rotate(${(-tl).toFixed(2)}deg)`;
+    // 烘焙的认证眼形本身已是完整形状，静态时保持 scaleY=1（不要按表情 open 值压缩，否则竖瞳被压扁）；
+    // 只有真实眨眼 blink 期间才用 f 做闭合。ol/orr 仍驱动底层的手绘椭圆（备用），不影响眼形路径。
+    let artOpenL = 1, artOpenR = 1;
+    if(blinkF != null){ artOpenL = clamp(blinkF,.04,1.4); artOpenR = clamp(blinkF,.04,1.4); }
+    if(eL.look)eL.look.style.transform=`translateY(${sy.toFixed(2)}px) scaleY(${artOpenL.toFixed(3)})`;
+    if(eR.look)eR.look.style.transform=`translateY(${sy.toFixed(2)}px) scaleY(${artOpenR.toFixed(3)})`;
     if(eL.pupil)eL.pupil.style.transform=`translate(${px.toFixed(2)}px,${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
     if(eR.pupil)eR.pupil.style.transform=`translate(${px.toFixed(2)}px,${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
+    // 认证眼形：直接写入 grok-player 烘焙的真实路径，眨眼做纵向缩放、视线做瞳孔偏移
+    const art = eyeArtFor(currentExpr, now);
+    if(art && eL.art && eR.art){
+      const blinkF = clamp(Math.min(ol,orr),0.03,1.3);
+      const baked = art.baked;
+      eL.art.setAttribute('d', baked.l); eR.art.setAttribute('d', baked.r);
+      if(eL.artClip) eL.artClip.setAttribute('d', baked.l);
+      if(eR.artClip) eR.artClip.setAttribute('d', baked.r);
+      // 眨眼缩放由 eL/eR.look 的 scaleY 完成，这里保留烘焙路径的原始自然曲线
+      eL.art.style.transform=''; eR.art.style.transform='';
+      // 瞳孔：跟随视线，限制在眼形内；某些表情（横线/叉眼/弯月/八字）没有瞳孔
+      const pl=baked.pupils&&baked.pupils[0], pr=baked.pupils&&baked.pupils[1];
+      const shiftX = clamp(px,-9,9)*0.55;
+      if(eL.artPupil){ if(pl){ eL.artPupil.setAttribute('x',(pl.x+shiftX).toFixed(1)); eL.artPupil.setAttribute('y',pl.y.toFixed(1)); eL.artPupil.setAttribute('width',pl.w); eL.artPupil.setAttribute('height',pl.h);} eL.artPupil.style.opacity=art.hasPupil?'1':'0'; }
+      if(eR.artPupil){ if(pr){ eR.artPupil.setAttribute('x',(pr.x+shiftX).toFixed(1)); eR.artPupil.setAttribute('y',pr.y.toFixed(1)); eR.artPupil.setAttribute('width',pr.w); eR.artPupil.setAttribute('height',pr.h);} eR.artPupil.style.opacity=art.hasPupil?'1':'0'; }
+      const key='grok-'+art.expr;
+      if(orbWrap.dataset.eyeart!==key) orbWrap.dataset.eyeart=key;
+    } else if(orbWrap.dataset.eyeart) delete orbWrap.dataset.eyeart;
     const so=$('#star-orbit'); if(so) so.style.animationDuration=(now<dizzyUntil)?'0.55s':'1.1s';
     // cards
     cards.forEach(c=>{ const s=c._bugbotSpring; if(s) c.style.transform=`translate3d(${s.tx.step().toFixed(2)}px,${s.ty.step().toFixed(2)}px,0) rotateX(${s.rx.step().toFixed(2)}deg) rotateY(${s.ry.step().toFixed(2)}deg)`; });
@@ -470,14 +554,13 @@
     if (!orbWrap) return;
     window.__ballDark = !!dark;
     if (dark) orbWrap.dataset.ball = 'dark'; else delete orbWrap.dataset.ball;
-    const label = $('#ballToggleLabel');
-    if (label) {
-      const en = window.__bugbotI18n && window.__bugbotI18n.lang && window.__bugbotI18n.lang() === 'en';
-      label.textContent = en ? (dark ? 'Black' : 'White') : (dark ? '黑球' : '白球');
-    }
+    // 菜单里的 White / Black 高亮同步（中英统一写法）
+    $$('.color-switch__btn').forEach((b) => {
+      const on = (b.dataset.color === 'dark') === !!dark;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   }
-  const ballToggle = $('#ballToggle');
-  if (ballToggle) ballToggle.addEventListener('click', () => setBallColor(orbWrap.dataset.ball !== 'dark'));
 
   window.__bugbotFx = {
     celebrate, confetti: confettiBurst, expression: playExpression,
