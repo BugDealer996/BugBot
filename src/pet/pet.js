@@ -218,13 +218,19 @@
   const READING_POOL = ['reading', 'working', 'coding', 'running', 'computing', 'controlling',
                         'streaming', 'progress', 'loading', 'dictating', 'sending',
                         'receiving', 'uploading', 'writing', 'notifying'];
-  const IDLE_POOL = ['idle', 'listening', 'thinking', 'streaming', 'searching',
-                     'radar', 'reading', 'working', 'coding', 'computing', 'curious',
-                     'playful', 'proud', 'approving', 'shy', 'confused', 'waiting',
-                     'orbit', 'humming', 'dictating', 'writing', 'alerting', 'sad',
-                     'drowsy', 'turntable', 'showcase'];
+  /* 闲时池：只放中性/自然表情。工作态（thinking/searching/writing 等）与
+     装饰形态只在明确场景由 emote() 触发，不参与闲时随机轮换。 */
+  const IDLE_POOL = ['idle', 'listening', 'curious', 'playful', 'proud', 'approving',
+                     'shy', 'confused', 'waiting', 'humming', 'orbit', 'turntable', 'showcase'];
   const BORED_POOL = ['sad', 'drowsy', 'bored', 'scared', 'angry', 'failed', 'sleeping', 'powering-down'];
   const TEASE_POOL = ['curious', 'playful', 'shy', 'suspicious', 'alerting'];
+  /* 场景 → 表情映射（与网页版一致） */
+  const SCENE_EXPR = {
+    thinking:'thinking', searching:'searching', writing:'writing', dictating:'dictating',
+    reading:'reading', working:'working', sending:'sending', receiving:'receiving',
+    success:'celebrate', surprise:'surprised', blocked:'blocked', happy:'happy',
+    focused:'focused', idle:'idle'
+  };
   let holdingUntil = 0, scene = 'arrival';
 
   /* 表情装饰形态映射（逐帧学习 grokbot.yin.wiki 录屏） */
@@ -371,15 +377,20 @@
     });
   }
 
-  /* ---------- 桌面适配：聊天窗口请求表情 ---------- */
+  /* ---------- 桌面适配：聊天窗口请求表情（场景语义） ---------- */
   if (typeof api.on === 'function') {
     api.on('pet:emote', (data) => {
-      // 兼容字符串与对象两种格式：'thinking' 或 { mood:'thinking', hold:3000 }
-      let name = null, hold = 2600;
-      if (typeof data === 'string') name = data;
-      else if (data && typeof data === 'object') { name = data.mood || data.expr || data.expression; if (Number.isFinite(data.hold)) hold = data.hold; }
-      if (name) {
-        if (name === 'serious') name = 'focused';   // 认真态映射
+      // 兼容字符串、对象、以及场景名：'thinking' / { mood:'thinking', hold:3000 } / { scene:'success' }
+      let key = null, hold = 2600;
+      if (typeof data === 'string') key = data;
+      else if (data && typeof data === 'object') {
+        key = data.scene || data.mood || data.expr || data.expression;
+        if (Number.isFinite(data.hold)) hold = data.hold;
+      }
+      if (key) {
+        if (key === 'serious') key = 'focused';
+        // 场景名 → 具体表情；也允许直接传表情名
+        const name = SCENE_EXPR[key] || (EXPR[key] ? key : null) || key;
         setMood(isSequenceLocked() ? orbWrap.dataset.mood : 'happy');
         playExpression(name, hold);
       }
