@@ -11,6 +11,7 @@
       heroBtn: '下载 BugBot', heroBtn2: '看看能做什么',
       heroMicro: 'macOS · 开源免费 · 数据只留在你的电脑里',
       stageHint: '动动鼠标，它会看着你 · 拖动它试试',
+      playLabel: '试试这些 →', playPoke: '戳一下', playDizzy: '晃晕它', playSpin: '转个圈', playSurprise: '惊喜盲盒',
       featEyebrow: '能做什么',
       // 场景实验室
       labEyebrow: '它的小情绪', labTitle: '戳戳这些场景，<br />看它变成什么样。',
@@ -30,7 +31,7 @@
       ],
       featTitle: '一身小本事，<br />都藏在这一只里。',
       howEyebrow: '怎么玩', howTitle: '左键，就够了。',
-      getTitle: '把它放到桌面上吧。',
+      getEyebrow: '开始使用', getTitle: '把它放到桌面上吧。',
       getDesc: '下载后打开就是一只小机器人。想聊天就先插入自己的 API，或者直接用它的本地小本领。',
       getBtn: '下载 BugBot (.dmg)', getSource: '所有下载 / 源码',
       footNote: '本地优先 · MIT 开源 · Made by BugDealer996',
@@ -58,6 +59,7 @@
       heroBtn: 'Download BugBot', heroBtn2: 'See what it does',
       heroMicro: 'macOS · Open source & free · Your data stays on your Mac',
       stageHint: 'Move your mouse — it follows you · try dragging it',
+      playLabel: 'TRY THESE →', playPoke: 'Poke me', playDizzy: 'Spin me dizzy', playSpin: 'Do a spin', playSurprise: 'Surprise me',
       featEyebrow: 'WHAT IT DOES',
       labEyebrow: 'ITS MOODS', labTitle: 'Poke a scene,<br />watch it change faces.',
       labLead: 'Same bot, different moments, different faces. Tap one to try.',
@@ -76,7 +78,7 @@
       ],
       featTitle: 'Little tricks galore,<br /><em style="font-style:normal;color:var(--muted)">all in one bot.</em>',
       howEyebrow: 'HOW TO PLAY', howTitle: 'Left click is all you need.',
-      getTitle: 'Put it on your desktop.',
+      getEyebrow: 'GET STARTED', getTitle: 'Put it on your desktop.',
       getDesc: 'Open it and there is a little robot. Insert your own API to chat, or just use its local tricks.',
       getBtn: 'Download BugBot (.dmg)', getSource: 'All downloads / source',
       footNote: 'Local-first · MIT licensed · Made by BugDealer996',
@@ -192,9 +194,11 @@
   // 场景台词（随语言切换）：bugbot.js 的 say() 统一走这里，避免硬编码中文
   const SCENE_LINES = {
     zh: { celebrate:'耶！开心！🎉', dizzy:'转晕啦…💫', dragging:'被你拖着走啦～',
-          cards:'哇，这么多本领！', konami:'彩蛋被你找到啦！🎊', hello:'嗨！我是 BugBot ~' },
+          cards:'哇，这么多本领！', konami:'彩蛋被你找到啦！🎊', hello:'嗨！我是 BugBot ~',
+          poke:'哎呦！别戳啦～', surprise:'惊喜盲盒开启 🎁' },
     en: { celebrate:'Yay! So happy! 🎉', dizzy:'So dizzy…💫', dragging:'You are dragging me ~',
-          cards:'Wow, so many tricks!', konami:'You found the easter egg! 🎊', hello:'Hi! I am BugBot ~' }
+          cards:'Wow, so many tricks!', konami:'You found the easter egg! 🎊', hello:'Hi! I am BugBot ~',
+          poke:'Ouch! Stop poking me ~', surprise:'Surprise! A little gift for you 🎁' }
   };
   window.__bugbotLine = (key) => (SCENE_LINES[lang] || SCENE_LINES.zh)[key] || '';
   // 暴露给体验模块（demo.js）：语言状态与切换
