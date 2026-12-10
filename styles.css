@@ -6,6 +6,10 @@
   --soft: #f5f7fb;
   --accent: #2b3444;
   --max: 1080px;
+  /* 统一动效语言（高内聚）：所有交互反馈共用这组曲线与节奏，改一处即全局生效 */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-smooth: cubic-bezier(.22, .61, .36, 1);
+  --tap-scale: .96;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -60,6 +64,7 @@ h1 em { font-style: normal; color: var(--muted); }
 .cta-row { display: flex; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; text-decoration: none; border: 1px solid transparent; transition: transform 0.15s, background 0.15s, box-shadow 0.15s; cursor: pointer; }
 .btn:hover { transform: translateY(-2px); }
+.btn:active { transform: translateY(0) scale(var(--tap-scale)); }
 .btn.primary { background: var(--accent); color: #fff; box-shadow: 0 8px 24px rgba(27,34,48,0.18); }
 .btn.primary:hover { background: #101725; }
 .btn.ghost { background: #fff; color: var(--ink); border-color: var(--line); }
@@ -83,15 +88,13 @@ h1 em { font-style: normal; color: var(--muted); }
 .orb-glass { pointer-events: none; transition: opacity .3s ease; }
 .orb-glass .orb-sheen { mix-blend-mode: screen; }
 .orb-glass .orb-bounce { mix-blend-mode: screen; }
-/* 黑球 = 干净的纯黑圆：隐藏玻璃层、眼睛、装饰，不要纹理/高光/眼睛 */
+/* 黑球：纯黑圆身体 + 白色眼睛（照搬 grokbot.yin.wiki 的深色态）——保留完整表情，只去掉纹理/高光 */
 .orb-wrap[data-ball="dark"] .orb-glass { opacity: 0 !important; }
-.orb-wrap[data-ball="dark"] .eyes { opacity: 0 !important; }
-.orb-wrap[data-ball="dark"] .dizzy-stars { opacity: 0 !important; }
 /* 纯符号态：玻璃层随球身一起隐藏 */
 .orb-wrap[data-fx] .orb-glass { opacity: 0 !important; }
 .orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { fill: #0a0d16; }
-/* 黑球：连液态滤镜带来的边缘纹理也去掉，保持纯色圆 */
 .orb-wrap[data-ball="dark"] .hero-orb > circle:first-child { filter: none; }
+/* 黑球底层眼睛（eye-art 缺席时兜底）：白眼形 + 深色瞳孔，与 grok 挖洞白眼一致 */
 .orb-wrap[data-ball="dark"] .eyeball { fill: #f4f6fb; }
 .orb-wrap[data-ball="dark"] .eye-rim { stroke: rgba(255,255,255,.55); }
 .orb-wrap[data-ball="dark"] .pupil-white { fill: #0a0d16; }
@@ -204,9 +207,10 @@ h2 { font-size: clamp(28px, 3.5vw, 42px); line-height: 1.2; letter-spacing: -1.2
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 @media (max-width: 860px) { .cards { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
-.card { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: #fff; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; overflow: hidden; }
+.card { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: #fff; transition: transform .28s var(--ease-spring), box-shadow .28s var(--ease-smooth), border-color .2s; overflow: hidden; }
 .card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(140deg, rgba(245,247,251,0), rgba(245,247,251,1)); opacity: 0; transition: opacity 0.25s; }
 .card:hover { transform: translateY(-4px); border-color: #d9e0ec; box-shadow: 0 16px 40px rgba(27,34,48,0.08); }
+.card--clickable:active { transform: translateY(-1px) scale(.985); }
 .card:hover::before { opacity: 1; }
 .card .num { font-size: 11px; color: #a3adbd; letter-spacing: 1.5px; }
 .card .ico { width: 46px; height: 46px; margin: 16px 0 14px; border-radius: 14px; background: var(--soft); display: flex; align-items: center; justify-content: center; font-size: 21px; position: relative; }
@@ -252,7 +256,7 @@ footer p { font-size: 12px; color: #a3adbd; }
 /* ============================================================
    可交互功能体验：点击机器人弹出菜单 + 功能面板
    ============================================================ */
-.demo-menu { position: fixed; z-index: 10000; width: 348px; max-width: calc(100vw - 32px); background: linear-gradient(160deg, #fff 0%, #fbfcfe 100%); border: 1px solid #e3e9f2; border-radius: 22px; box-shadow: 0 2px 8px rgba(27,34,48,.05), 0 26px 68px rgba(27,34,48,.17), inset 0 1px 0 #fff; padding: 13px; opacity: 0; transform: translateY(8px) scale(.97); pointer-events: none; transition: opacity .18s ease, transform .18s cubic-bezier(.2,.8,.3,1); transform-origin: top center; }
+.demo-menu { position: fixed; z-index: 10000; width: 348px; max-width: calc(100vw - 32px); background: linear-gradient(160deg, #fff 0%, #fbfcfe 100%); border: 1px solid #e3e9f2; border-radius: 22px; box-shadow: 0 2px 8px rgba(27,34,48,.05), 0 26px 68px rgba(27,34,48,.17), inset 0 1px 0 #fff; padding: 13px; opacity: 0; transform: translateY(8px) scale(.97); pointer-events: none; transition: opacity .18s ease, transform .32s var(--ease-spring); transform-origin: top center; }
 .demo-menu.is-open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
 /* 指向机器人的小尖角 */
 .demo-menu::after { content: ''; position: absolute; width: 12px; height: 12px; background: #fff; transform: rotate(45deg); }
@@ -271,6 +275,8 @@ footer p { font-size: 12px; color: #a3adbd; }
 .demo-menu__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .demo-menu__item { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-height: 84px; text-align: left; border: 1px solid #e9edf4; background: #fff; border-radius: 14px; padding: 10px; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease; }
 .demo-menu__item:hover { transform: translateY(-3px); border-color: var(--tint); background: var(--wash); box-shadow: 0 10px 22px rgba(27,34,48,.09); }
+.demo-menu__item:active { transform: translateY(-1px) scale(var(--tap-scale)); }
+.demo-menu__cta:active { transform: scale(var(--tap-scale)); }
 .demo-menu__ico { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--wash); color: var(--tint); }
 .demo-menu__ico svg { width: 17px; height: 17px; }
 .demo-menu__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -287,7 +293,7 @@ footer p { font-size: 12px; color: #a3adbd; }
 .demo-modal { position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .demo-modal.is-open { opacity: 1; pointer-events: auto; }
 .demo-modal__backdrop { position: absolute; inset: 0; background: rgba(20,26,38,.38); backdrop-filter: blur(4px); }
-.demo-modal__card { position: relative; width: 520px; max-width: calc(100vw - 32px); max-height: calc(100vh - 48px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 30px 90px rgba(20,26,38,.28); padding: 26px; transform: translateY(12px) scale(.98); transition: transform .22s cubic-bezier(.2,.8,.3,1); }
+.demo-modal__card { position: relative; width: 520px; max-width: calc(100vw - 32px); max-height: calc(100vh - 48px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 30px 90px rgba(20,26,38,.28); padding: 26px; transform: translateY(14px) scale(.96); transition: transform .38s var(--ease-spring); }
 .demo-modal.is-open .demo-modal__card { transform: translateY(0) scale(1); }
 .demo-modal__x { position: absolute; top: 14px; right: 16px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f2f5fa; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
 .demo-modal__x:hover { background: #e7ecf5; color: var(--ink); }
