@@ -11,6 +11,7 @@
       heroBtn: '下载 BugBot', heroBtn2: '看看能做什么',
       heroMicro: 'macOS · 开源免费 · 数据只留在你的电脑里',
       stageHint: '动动鼠标，它会看着你 · 拖动它试试',
+      ballToggle: '白球', ballToggleDark: '黑球',
       featEyebrow: '能做什么',
       featTitle: '一身小本事，<br />都藏在这一只里。',
       howEyebrow: '怎么玩', howTitle: '左键，就够了。',
@@ -42,6 +43,7 @@
       heroBtn: 'Download BugBot', heroBtn2: 'See what it does',
       heroMicro: 'macOS · Open source & free · Your data stays on your Mac',
       stageHint: 'Move your mouse — it follows you · try dragging it',
+      ballToggle: 'White', ballToggleDark: 'Black',
       featEyebrow: 'WHAT IT DOES',
       featTitle: 'Little tricks galore,<br /><em style="font-style:normal;color:var(--muted)">all in one bot.</em>',
       howEyebrow: 'HOW TO PLAY', howTitle: 'Left click is all you need.',
@@ -145,6 +147,14 @@
   // 暴露给完整引擎调用
   window.__bugbotSay = say;
   window.__bugbotSpeeches = () => T.speeches;
+  // 场景台词（随语言切换）：bugbot.js 的 say() 统一走这里，避免硬编码中文
+  const SCENE_LINES = {
+    zh: { celebrate:'耶！开心！🎉', dizzy:'转晕啦…💫', dragging:'被你拖着走啦～',
+          cards:'哇，这么多本领！', konami:'彩蛋被你找到啦！🎊', hello:'嗨！我是 BugBot ~' },
+    en: { celebrate:'Yay! So happy! 🎉', dizzy:'So dizzy…💫', dragging:'You are dragging me ~',
+          cards:'Wow, so many tricks!', konami:'You found the easter egg! 🎊', hello:'Hi! I am BugBot ~' }
+  };
+  window.__bugbotLine = (key) => (SCENE_LINES[lang] || SCENE_LINES.zh)[key] || '';
   // 暴露给体验模块（demo.js）：语言状态与切换
   window.__bugbotI18n = {
     lang: () => lang,
