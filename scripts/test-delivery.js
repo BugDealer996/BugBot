@@ -218,6 +218,25 @@ async function blackBox(browser, base, errors) {
     await page.evaluate(() => window.__bugbotDemo.closeModal());
   });
 
+  await check('案例', '场景实验室：球身与认证眼睛始终在，mood 本地化', async () => {
+    for (const [id, wantLabel] of [['progress','专注'],['writing','认真'],['uploading','上传中'],['celebrate','开心']]) {
+      await page.evaluate((x) => { const c = document.querySelector('.lab-card[data-scene="'+x+'"]'); if (c) c.click(); }, id);
+      await sleep(160);
+      const v = await page.evaluate(() => ({
+        mood: document.querySelector('#labMood').textContent,
+        hasOrb: !!document.querySelector('#labBot .lab__svg circle'),
+        eyeD: document.querySelector('#lab-eye-l').getAttribute('d') || '',
+        blank: document.querySelector('#labBot').classList.contains('is-blank'),
+        hiddenEyes: getComputedStyle(document.querySelector('#labBot .lab__eyes')).opacity
+      }));
+      assert.equal(v.mood, wantLabel, id + ' 应显示本地化标签');
+      assert.ok(v.hasOrb, id + ' 球身不应被删除');
+      assert.ok(v.eyeD.length > 10, id + ' 认证眼形不应为空');
+      assert.equal(v.blank, false, id + ' 不应藏球');
+      assert.equal(v.hiddenEyes, '1', id + ' 眼睛应始终可见');
+    }
+  });
+
   await check('黑盒', '浏览器运行期间无 JS 错误', () => {
     assert.deepEqual(errors, [], '控制台错误：' + errors.join(' | '));
   });
@@ -425,6 +444,14 @@ async function securityTests(browser, base, errors) {
     const chat = read('src/chat/chat.js');
     assert.ok(chat.includes('el.textContent = text'), '聊天未用 textContent');
     assert.ok(read('landing/demo.js').includes('const esc ='), '演示层缺少 HTML 转义函数');
+  });
+
+  await check('黑盒', '下载按钮指向真实 Release 资产直链', () => {
+    const html = read('landing/index.html');
+    const m = html.match(/href="(https:\/\/github\.com\/[^"]*releases\/download\/[^"]+\.dmg)"/);
+    assert.ok(m, '页面缺少 DMG 资产直链');
+    assert.ok(m[1].includes('BugBot-1.0.0-arm64.dmg'), '直链文件名与 Release 资产不一致');
+    assert.ok(!/\sdownload\b/.test(m[0]), '跨域 download 属性无效，应去掉');
   });
 }
 
