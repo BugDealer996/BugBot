@@ -39,6 +39,12 @@
         <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
         <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
       </radialGradient>
+      <radialGradient id="orb-body-dark" cx="32%" cy="26%" r="78%">
+        <stop offset="0%" stop-color="#3b4356" />
+        <stop offset="42%" stop-color="#232a3a" stop-opacity="0.98" />
+        <stop offset="72%" stop-color="#141a28" stop-opacity="0.85" />
+        <stop offset="100%" stop-color="#0a0d16" stop-opacity="0" />
+      </radialGradient>
       <!-- 大黑眼睛：深墨渐变，白色瞳孔在里面 -->
       <radialGradient id="eye-fill" cx="42%" cy="30%" r="76%">
         <stop offset="0%" stop-color="#303a4f" />
@@ -78,12 +84,15 @@
           </g>
         </g>
       </g>
-      <!-- 表情装饰层（逐帧学习 grokbot）：thinking 三点 / radar 同心圆 / alerting 感叹号 / celebrate 纯黑 -->
+      <!-- 表情装饰层（逐帧学习 grokbot.yin.wiki）：装饰态隐藏球体只留符号，符号色随球色反转 -->
       <g class="fx-layer" id="fxLayer" aria-hidden="true">
-        <g class="fx-dots" id="fxDots"><circle cx="182" cy="170" r="7"/><circle cx="210" cy="170" r="7"/><circle cx="238" cy="170" r="7"/></g>
-        <g class="fx-radar" id="fxRadar"><circle cx="210" cy="170" r="34"/><circle cx="210" cy="170" r="22"/><circle cx="210" cy="170" r="10" class="fx-radar-core"/></g>
-        <g class="fx-bang" id="fxBang"><rect x="204" y="140" width="12" height="44" rx="6"/><circle cx="210" cy="196" r="6"/></g>
-        <g class="fx-wave" id="fxWave"><path d="M178 178 q10 -14 20 0 q10 -14 20 0 q10 -14 20 0"/></g>
+        <g class="fx-dots" id="fxDots"><circle cx="182" cy="210" r="9"/><circle cx="210" cy="210" r="9"/><circle cx="238" cy="210" r="9"/></g>
+        <g class="fx-radar" id="fxRadar"><circle cx="210" cy="210" r="44"/><circle cx="210" cy="210" r="26"/><circle cx="210" cy="210" r="10" class="fx-radar-core"/></g>
+        <g class="fx-bang" id="fxBang"><rect x="203" y="156" width="14" height="52" rx="7"/><circle cx="210" cy="222" r="8"/></g>
+        <g class="fx-wave" id="fxWave"><path d="M176 210 q11 -18 22 0 q11 -18 22 0 q11 -18 22 0"/></g>
+        <g class="fx-progress" id="fxProgress"><circle class="fx-progress-track" cx="210" cy="210" r="46"/><circle class="fx-progress-arc" cx="210" cy="210" r="46"/></g>
+        <g class="fx-upload" id="fxUpload"><circle cx="182" cy="232" r="8"/><circle cx="210" cy="210" r="8"/><circle cx="238" cy="188" r="8"/></g>
+        <g class="fx-cross" id="fxCross"><path d="M150 182 L178 210 M178 182 L150 210"/><path d="M242 182 L270 210 M270 182 L242 210"/></g>
         <g class="fx-blank" id="fxBlank"><circle cx="210" cy="210" r="158" fill="#0a0d16"/></g>
       </g>
       <!-- 头晕：头顶金黄星星转圈 -->
