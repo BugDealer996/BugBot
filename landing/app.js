@@ -233,43 +233,8 @@
     tick();
   }
 
-  /* ---- 状态徽章：把机器人此刻的情绪摆到眼前 ---- */
-  const MOOD_LABEL = {
-    zh: { idle:'发呆中', happy:'开心', excited:'兴奋', laughing:'大笑', proud:'得意', curious:'好奇',
-          inspecting:'观察中', playful:'调皮', surprised:'惊讶', celebrate:'庆祝中', approving:'认可',
-          thinking:'思考中…', searching:'搜索中', writing:'书写中…', reading:'阅读中', working:'工作中',
-          coding:'写代码…', running:'运行中', computing:'计算中', controlling:'控制中', listening:'聆听中',
-          humming:'哼歌中 ♫', uploading:'上传中…', progress:'处理中…', loading:'加载中…',
-          dizzy:'转晕了 💫', confused:'有点懵', sad:'有点难过', drowsy:'犯困了', bored:'好无聊',
-          sleepy:'困了…', sleeping:'睡着了 💤', scared:'吓到了', angry:'生气了', suspicious:'有点怀疑',
-          shy:'害羞', blocked:'拦住了', focused:'认真中', waking:'刚睡醒', waiting:'等你中' },
-    en: { idle:'Idling', happy:'Happy', excited:'Excited', laughing:'Laughing', proud:'Proud', curious:'Curious',
-          inspecting:'Inspecting', playful:'Playful', surprised:'Surprised', celebrate:'Celebrating', approving:'Approving',
-          thinking:'Thinking…', searching:'Searching', writing:'Writing…', reading:'Reading', working:'Working',
-          coding:'Coding…', running:'Running', computing:'Computing', controlling:'Controlling', listening:'Listening',
-          humming:'Humming ♫', uploading:'Uploading…', progress:'Working…', loading:'Loading…',
-          dizzy:'So dizzy 💫', confused:'Confused', sad:'A bit sad', drowsy:'Getting sleepy', bored:'Bored',
-          sleepy:'Sleepy…', sleeping:'Sleeping 💤', scared:'Scared', angry:'Angry', suspicious:'Suspicious',
-          shy:'Shy', blocked:'Blocked', focused:'Focused', waking:'Just woke up', waiting:'Waiting for you' }
-  };
-  const MOOD_TONE = {
-    thinking:'think', searching:'think', writing:'work', reading:'work', working:'work', coding:'work',
-    running:'work', computing:'work', controlling:'work', listening:'work', uploading:'work', progress:'work', loading:'work',
-    surprised:'wow', celebrate:'wow', shy:'wow', scared:'wow',
-    sad:'down', drowsy:'down', bored:'down', sleepy:'down', sleeping:'down', angry:'down', suspicious:'down', confused:'down', dizzy:'down', blocked:'down'
-  };
-  const badge = document.getElementById('moodBadge'), badgeText = document.getElementById('moodBadgeText');
-  let badgeTimer = null;
-  window.__bugbotMood = (name) => {
-    if (!badge || !badgeText) return;
-    const label = (MOOD_LABEL[lang] || MOOD_LABEL.zh)[name];
-    if (!label) return;
-    badgeText.textContent = label;
-    badge.dataset.tone = MOOD_TONE[name] || 'happy';
-    badge.classList.add('is-show', 'pop');
-    clearTimeout(badgeTimer);
-    badgeTimer = setTimeout(() => badge.classList.remove('pop'), 520);
-  };
+  /* 用户要求取消情绪状态徽章；保留空接口，避免引擎调用报错。 */
+  window.__bugbotMood = function () {};
 
   /* ---- 场景实验室：把 31 个场景表情做成可见、可点的体验 ---- */
   function renderSceneLab() {
