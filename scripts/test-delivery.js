@@ -315,25 +315,35 @@ async function caseTests(browser, base, errors) {
       assert.equal(v.fx || '', fx, '装饰应为 ' + fx);
     });
   }
-  // dizzy 场景：resolveSceneExpression 随机二选一，装饰为 cross（dizzy）或空（confused）
-  await check('案例', '场景 dizzy → 头晕装饰合法', async () => {
-    const seen = new Set();
-    for (let i = 0; i < 12; i++) {
-      await page.evaluate(() => window.__bugbotFx.emote('dizzy', 200));
-      await sleep(30);
-      seen.add(await page.evaluate(() => document.querySelector('#orbWrap').dataset.fx || ''));
-    }
-    assert.ok([...seen].every(x => x === 'cross' || x === ''), 'dizzy 装饰越界：' + [...seen]);
+  // 头晕固定八字眼：不再随机闪回，装饰为空（无叉叉 / 星星）
+  await check('案例', '场景 dizzy → 固定八字眼且无装饰', async () => {
+    await page.evaluate(() => window.__bugbotFx.emote('dizzy', 400));
+    await sleep(60);
+    const v = await page.evaluate(() => {
+      const orb = document.querySelector('#orbWrap');
+      return { eye: orb.dataset.eyeart, fx: orb.dataset.fx || '' };
+    });
+    assert.equal(v.eye, 'grok-confused', '头晕应固定为八字眼');
+    assert.equal(v.fx, '', '头晕不应出现叉叉/星星装饰');
   });
 
-  await check('案例', '头晕随机二选一：dizzy / confused', async () => {
-    const seen = new Set();
-    for (let i = 0; i < 30; i++) {
-      await page.evaluate(() => window.__bugbotFx.emote('dizzy', 100));
-      await sleep(30);
-      seen.add(await page.evaluate(() => document.querySelector('#orbWrap').dataset.eyeart));
-    }
-    assert.ok(seen.has('grok-dizzy') || seen.has('grok-confused'), '未出现 X 眼循环：' + [...seen]);
+  await check('案例', 'notifying / dragging：同脸不同体态', async () => {
+    const read = async (scene) => {
+      await page.evaluate((s) => window.__bugbotFx.emote(s, 4000), scene);
+      await sleep(90);
+      return page.evaluate(() => {
+        const orb = document.querySelector('#orbWrap');
+        return { eye: orb.dataset.eyeart, pose: orb.dataset.pose || '', transform: orb.style.transform };
+      });
+    };
+    const n = await read('notifying');
+    const d = await read('dragging');
+    assert.equal(n.eye, 'grok-surprised', '通知应沿用认证惊讶眼');
+    assert.equal(d.eye, 'grok-surprised', '拖拽应沿用同一张认证脸');
+    assert.equal(n.pose, 'notifying', '通知体态未生效');
+    assert.equal(d.pose, 'dragging', '拖拽体态未生效');
+    assert.notEqual(n.transform, d.transform, '身体变换必须不同');
+    await page.evaluate(() => window.__bugbotFx.expression('happy'));
   });
 
     await check('案例', '庆祝是本体转圈（不藏球/不变黑），结束回到正常有表情状态', async () => {
