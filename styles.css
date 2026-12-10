@@ -39,7 +39,13 @@ header, main, footer { position: relative; z-index: 1; }
 .lang:hover { background: var(--soft); }
 
 /* HERO */
-.hero { min-height: 640px; display: grid; grid-template-columns: 1.05fr 0.95fr; align-items: center; gap: 40px; padding-top: 40px; padding-bottom: 60px; }
+.hero { min-height: 760px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 18px; padding-bottom: 40px; text-align: center; }
+.hero-stage { order: 1; }
+.hero-copy { order: 2; max-width: 720px; display: flex; flex-direction: column; align-items: center; }
+.hero .kicker { justify-content: center; margin-bottom: 14px; }
+.hero .lede { max-width: 640px; }
+.hero .cta-row { justify-content: center; }
+.hero .speech { top: 8px; }
 .kicker { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 22px; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: #5ec2a0; box-shadow: 0 0 0 4px rgba(94,194,160,0.16); animation: pulse 2s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(94,194,160,0); } }
@@ -83,6 +89,30 @@ h1 em { font-style: normal; color: var(--muted); }
 .star:nth-child(2) path { fill: #ffd45c; }
 @keyframes starSpin { to { transform: rotate(360deg); } }
 
+/* 表情装饰层（逐帧学习 grokbot 的标志性形态） */
+.fx-layer { pointer-events: none; }
+.fx-layer > g { opacity: 0; transition: opacity .16s ease; }
+.orb-wrap[data-fx="dots"]   #fxDots,
+.orb-wrap[data-fx="radar"]  #fxRadar,
+.orb-wrap[data-fx="bang"]   #fxBang,
+.orb-wrap[data-fx="wave"]   #fxWave,
+.orb-wrap[data-fx="blank"]  #fxBlank { opacity: 1; }
+/* 装饰态出现时隐藏原生眼睛 */
+.orb-wrap[data-fx] .eyes { transition: opacity .16s ease; }
+.orb-wrap[data-fx="dots"] .eyes,
+.orb-wrap[data-fx="radar"] .eyes,
+.orb-wrap[data-fx="bang"] .eyes,
+.orb-wrap[data-fx="wave"] .eyes,
+.orb-wrap[data-fx="blank"] .eyes { opacity: 0; }
+.fx-dots circle { fill: #8b94a6; }
+.fx-dots circle:nth-child(1) { opacity: .55; }
+.fx-dots circle:nth-child(2) { opacity: .75; }
+.fx-dots circle:nth-child(3) { opacity: 1; }
+.fx-radar circle { fill: none; stroke: #fff; stroke-width: 3; opacity: .35; }
+.fx-radar .fx-radar-core { fill: #fff; stroke: none; opacity: .95; }
+.fx-bang rect, .fx-bang circle { fill: #fff; }
+.fx-wave path { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; }
+
 /* 彩纸特效 */
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9998; }
 
@@ -99,7 +129,9 @@ h1 em { font-style: normal; color: var(--muted); }
 h2 { font-size: clamp(28px, 3.5vw, 42px); line-height: 1.2; letter-spacing: -1.2px; font-weight: 800; }
 
 /* 功能卡片 */
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 860px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .cards { grid-template-columns: 1fr; } }
 .card { position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: #fff; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; overflow: hidden; }
 .card::before { content: ''; position: absolute; inset: 0; background: linear-gradient(140deg, rgba(245,247,251,0), rgba(245,247,251,1)); opacity: 0; transition: opacity 0.25s; }
 .card:hover { transform: translateY(-4px); border-color: #d9e0ec; box-shadow: 0 16px 40px rgba(27,34,48,0.08); }
