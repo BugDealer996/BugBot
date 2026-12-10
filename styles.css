@@ -136,14 +136,19 @@ h1 em { font-style: normal; color: var(--muted); }
 .orb-wrap[data-eyeart] .art-pupil-group { display: block; opacity: 1; }
 .art-pupil { fill: #fff; }
 .orb-wrap[data-ball="dark"] .art-pupil { fill: #0a0d16; }
-/* 瞳孔显隐由 JS 按烘焙表情的 hasPupil 直接写入（横线/叉眼/弯月/八字无瞳孔） */
-.orb-wrap[data-mood="dizzy"] .pupil-white, .orb-wrap[data-mood="shake"] .pupil-white { opacity: 0; }
-.dizzy-stars { opacity: 0; transition: opacity .35s ease; pointer-events: none; }
-.orb-wrap[data-mood="dizzy"] .dizzy-stars { opacity: 1; }
-.star-orbit { transform-box: view-box; transform-origin: 210px 44px; animation: starSpin 1.1s linear infinite; }
-.star path { fill: #ffc233; stroke: #ffd976; stroke-width: 1; filter: drop-shadow(0 0 6px rgba(255,190,60,.75)); }
-.star:nth-child(2) path { fill: #ffd45c; }
-@keyframes starSpin { to { transform: rotate(360deg); } }
+/* 头晕：固定八字眼向内旋成蝴蝶结，配合 JS 缓慢晃头；不用叉叉、不用顶星星 */
+.orb-wrap[data-mood="dizzy"] .pupil-white,
+.orb-wrap[data-mood="dizzy"] .art-pupil-group,
+.orb-wrap[data-mood="shake"] .pupil-white { opacity: 0 !important; }
+.orb-wrap[data-mood="dizzy"] .eye-l {
+  transform-origin: 158px 170px;
+  transform: rotate(34deg) translateX(11px);
+}
+.orb-wrap[data-mood="dizzy"] .eye-r {
+  transform-origin: 262px 170px;
+  transform: rotate(-34deg) translateX(-11px);
+}
+.orb-wrap[data-mood="dizzy"] .dizzy-stars { display: none; }
 
 /* 表情装饰层（逐帧学习 grokbot.yin.wiki）
    规则：装饰态隐藏球体与眼睛，只保留符号；符号颜色与球体颜色相反。 */
@@ -155,13 +160,12 @@ h1 em { font-style: normal; color: var(--muted); }
 .orb-wrap[data-fx="wave"]    #fxWave,
 .orb-wrap[data-fx="progress"] #fxProgress,
 .orb-wrap[data-fx="upload"]  #fxUpload,
-.orb-wrap[data-fx="cross"]   #fxCross,
 .orb-wrap[data-fx="blank"]   #fxBlank { opacity: 1; }
 /* 纯符号装饰：隐藏原生眼睛与液态球身，只留符号 */
 .orb-wrap[data-fx="dots"] .eyes, .orb-wrap[data-fx="radar"] .eyes,
 .orb-wrap[data-fx="bang"] .eyes, .orb-wrap[data-fx="wave"] .eyes,
 .orb-wrap[data-fx="progress"] .eyes, .orb-wrap[data-fx="upload"] .eyes,
-.orb-wrap[data-fx="cross"] .eyes, .orb-wrap[data-fx="blank"] .eyes { opacity: 0 !important; }
+.orb-wrap[data-fx="blank"] .eyes { opacity: 0 !important; }
 .orb-wrap[data-fx="dots"] > svg.hero-orb > circle:first-child,
 .orb-wrap[data-fx="radar"] > svg.hero-orb > circle:first-child,
 .orb-wrap[data-fx="bang"] > svg.hero-orb > circle:first-child,
