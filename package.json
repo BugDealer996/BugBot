@@ -6,9 +6,14 @@
   "author": "BugDealer996",
   "license": "MIT",
   "scripts": {
+    "sync:core": "node scripts/sync-core.js",
+    "prestart": "npm run sync:core",
     "start": "electron .",
+    "prepack:mac": "npm run sync:core",
     "pack:mac": "electron-builder --mac --dir",
+    "prebuild:mac": "npm run sync:core",
     "build:mac": "electron-builder --mac --dmg",
+    "prebuild:win": "npm run sync:core",
     "build:win": "electron-builder --win --x64"
   },
   "devDependencies": {
