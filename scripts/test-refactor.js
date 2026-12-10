@@ -134,19 +134,39 @@ async function unitTests() {
     assert.equal(again.size, 3, 'reset 后应重新洗牌，不重置种子');
   });
 
-  await check('单元', '场景映射：语义正确 + dizzy 二选一', () => {
+  await check('单元', '场景映射：语义正确 + dizzy 固定八字眼', () => {
     const { BugBotCore: C } = loadBrowserScript('src/shared/bugbot-core.js');
     const expect = {
-      humming: 'calm', notifying: 'surprised', dragging: 'surprised',
+      humming: 'calm', notifying: 'notifying', dragging: 'dragging',
       progress: 'progress', loading: 'progress', writing: 'writing',
       uploading: 'uploading', serious: 'focused', success: 'celebrate',
       sleeping: 'sleeping', listening: 'listening', working: 'working'
     };
     for (const [k, v] of Object.entries(expect)) assert.equal(C.resolveSceneExpression(k), v, k + ' 映射错误');
+    // 头晕固定为八字眼，不再随机闪回 neutral/confused
     const seen = new Set();
     for (let i = 0; i < 60; i++) seen.add(C.resolveSceneExpression('dizzy'));
-    assert.deepEqual([...seen].sort(), ['confused', 'dizzy']);
+    assert.deepEqual([...seen], ['dizzy']);
     assert.equal(C.resolveSceneExpression('unknown-key'), null);
+  });
+
+  await check('单元', '同脸不同动作：notifying / dragging 体态差异', () => {
+    const { BugBotCore: C } = loadBrowserScript('src/shared/bugbot-core.js', {
+      GROK_EYES: {
+        get: (n) => ({ l: 'L-' + n, r: 'R-' + n, pupils: [] }),
+        hasPupil: () => true
+      }
+    });
+    const a = C.poseFor('notifying'), b = C.poseFor('dragging');
+    assert.ok(a && b, '两者都要有专属体态');
+    assert.notEqual(a.tilt, b.tilt, '侧倾角度必须不同');
+    assert.notEqual(a.liftY, b.liftY, '上浮位移必须不同');
+    assert.ok(a.scaleY > 1 && b.scaleY < 1, '通知抬头拉伸 / 拖拽挤压');
+    assert.equal(C.poseFor('happy'), null, '普通表情不应残留体态');
+    // 认证脸保持一致：两者都烘焙到 surprised，差异只在体态
+    assert.equal(C.bakedEyeFor('notifying', 0).expr, 'surprised');
+    assert.equal(C.bakedEyeFor('dragging', 0).expr, 'surprised');
+    assert.equal(C.bakedEyeFor('dizzy', 0).expr, 'confused');
   });
 
   await check('单元', '装饰态写入与清理（celebrate 不留 blank）', () => {
@@ -378,10 +398,15 @@ async function integrationTests() {
         assert.equal(init.count, 59);
         assert.equal(init.color, 'light');
 
-        for (const [scene, want] of [['humming', 'calm'], ['notifying', 'surprised'], ['dragging', 'surprised'], ['writing', 'writing'], ['uploading', 'uploading']]) {
+        for (const [scene, want, pose] of [['humming', 'calm', ''], ['notifying', 'surprised', 'notifying'], ['dragging', 'surprised', 'dragging'], ['writing', 'writing', ''], ['uploading', 'uploading', '']]) {
           await page.evaluate((s) => window.__bugbot.emote(s), scene);
           await sleep(80);
-          assert.equal(await page.evaluate(() => document.querySelector('#orb-wrap').dataset.eyeart), 'grok-' + want, scene + ' 映射错误');
+          const v = await page.evaluate(() => {
+            const orb = document.querySelector('#orb-wrap');
+            return { eye: orb.dataset.eyeart, pose: orb.dataset.pose || '' };
+          });
+          assert.equal(v.eye, 'grok-' + want, scene + ' 映射错误');
+          assert.equal(v.pose, pose, scene + ' 体态错误');
         }
 
         await page.evaluate(() => { window.__bugbot.setBallColor(true); window.__bugbot.emote('happy'); });
