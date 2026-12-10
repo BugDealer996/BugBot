@@ -47,6 +47,8 @@
   // 体态弹簧：同一张认证脸，靠身体动作区分「抬头一惊」与「拖拽侧倾」
   const poseTilt = new Spring(0, 0.14, 0.74), poseLift = new Spring(0, 0.14, 0.74);
   const poseSX = new Spring(1, 0.16, 0.72), poseSY = new Spring(1, 0.16, 0.72);
+  // 「戳一下」的挤压回弹：只缩放外层数位，不碰认证眼形与球体渐变
+  const pokeSquash = new Spring(0, 0.22, 0.7);
   let gazeProximity = 0;
 
   function startBlink(double = false) {
@@ -130,6 +132,16 @@
       delete orbWrap.dataset.fx;
       applyExpression('happy'); holdingUntil = performance.now() + 1400;
     }, CELEBRATE_MS);
+  }
+
+  /* 戳一下：明显挤压回弹 + 惊讶表情 + 台词；只动外层数位，认证眼形/玻璃质感不变 */
+  function poke() {
+    pokeSquash.set(1);
+    setTimeout(() => pokeSquash.set(0), 110);
+    if (isLocked()) return;
+    playExpression(rng.next() > 0.5 ? 'surprised' : 'curious', 1400);
+    setMood('happy');
+    say(line('poke'));
   }
 
   /* ---------- 彩纸 + 环境粒子（惊喜） ---------- */
@@ -239,6 +251,7 @@
     // 拖拽松手会紧跟着触发 click，用时间戳屏蔽，避免拖动时弹对话框
     if (window.__bugbotJustDragged && performance.now() - window.__bugbotJustDragged < 260) return;
     markInteraction();
+    pokeSquash.set(1); setTimeout(() => pokeSquash.set(0), 110);
     const now = performance.now();
     if (now-clickT<900) clicks++; else clicks=1;
     clickT = now;
@@ -357,7 +370,9 @@
     const tx = orbWrap.dataset.tx || '';
     if (introScale < 1) introScale = Math.min(1, introScale + 0.035);
     const introS = introScale < 1 ? ` scale(${introScale.toFixed(3)})` : '';
-    orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe+poseLift.step()).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble+spinDeg+poseTilt.step()).toFixed(2)}deg) scale(${poseSX.step().toFixed(3)},${poseSY.step().toFixed(3)})${introS}`;
+    const pk = pokeSquash.step();
+    const sqx = poseSX.step() * (1 - pk * 0.12), sqy = poseSY.step() * (1 + pk * 0.12);
+    orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe+poseLift.step()).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble+spinDeg+poseTilt.step()).toFixed(2)}deg) scale(${sqx.toFixed(3)},${sqy.toFixed(3)})${introS}`;
     // eyes —— 渲染逻辑统一由 BugBotCore 提供，这里只算 gaze 参数
     const blinkF = blinker.step(now);
     const b = blinker.blink;
@@ -423,7 +438,8 @@
   }
 
   window.__bugbotFx = {
-    celebrate, confetti: confettiBurst, expression: playExpression,
+    celebrate, poke, dizzy: () => { if (!isLocked()) enterDizzy(performance.now()); },
+    confetti: confettiBurst, expression: playExpression,
     emote, scenes: Object.keys(SCENE_EXPR), expressionCount: Object.keys(EXPR).length,
     setBallColor, getBallColor: () => (orbWrap && orbWrap.dataset.ball === 'dark') ? 'dark' : 'light'
   };
