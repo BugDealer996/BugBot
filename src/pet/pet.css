@@ -1,110 +1,66 @@
-* { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: 100%; height: 100%; background: transparent; overflow: visible; }
-body { -webkit-user-select: none; user-select: none; cursor: default; }
-
-.pet {
-  position: relative;
-  width: 168px;
-  height: 168px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* BugBot 桌面宠物：液态玻璃球 + GrokBot 眼睛（样式照搬 presentation-xjtlu02） */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: transparent; overflow: hidden;
+  -webkit-user-select: none; user-select: none;
 }
+.svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-.bot {
-  width: 156px;
-  height: 156px;
-  overflow: visible;
-  transform-origin: 50% 70%;
-  animation: floaty 3.2s ease-in-out infinite;
+/* 宠物窗口内 orb 占满窗口 */
+.orb-wrap {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: grid; place-items: center;
+  pointer-events: auto;
+  filter: drop-shadow(0 18px 26px rgba(71, 89, 140, 0.22));
+  will-change: transform;
 }
+.hero-orb { width: 100%; height: 100%; overflow: visible; pointer-events: auto; cursor: pointer; }
 
-@keyframes floaty {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-4px) rotate(-1deg); }
+/* 庆祝时的真 3D 球渲染层 */
+.orb-3d-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none; opacity: 0;
+  transition: opacity 0.18s ease; z-index: 2;
 }
+.orb-wrap[data-spinning="true"] .hero-orb { opacity: 0; }
+.orb-wrap[data-spinning="true"] .orb-3d-canvas { opacity: 1; }
 
-/* 身体呼吸 */
-.body { transform-origin: 100px 104px; animation: breathe 3.6s ease-in-out infinite; }
-@keyframes breathe {
-  0%, 100% { transform: scale(1, 1); }
-  50% { transform: scale(1.015, 0.985); }
+/* 认真态光环 */
+.focus-ring {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; opacity: 0; z-index: 3;
+  transition: opacity 0.35s ease;
+  animation: focusSpin 14s linear infinite;
 }
+@keyframes focusSpin { to { transform: rotate(360deg); } }
 
-/* 瞳孔跟随（由 JS 写 transform） */
-.pupil { transition: transform 0.12s cubic-bezier(.2,.7,.3,1); }
+.eyes { transform-box: view-box; transform-origin: 210px 170px; will-change: transform; }
+.eye, .eye-look, .pupil-group { transform-box: view-box; will-change: transform; }
+.eye-l .pupil-group, .eye-l .eye-look { transform-origin: 158px 170px; }
+.eye-r .pupil-group, .eye-r .eye-look { transform-origin: 262px 170px; }
+.eyeball { transition: none; }
+.eye-rim { fill: none; stroke: rgba(9, 13, 22, 0.25); stroke-width: 1.2; }
+.pupil-white { fill: #ffffff; transition: opacity 0.12s ease; }
 
-/* 眨眼：眼睛纵向压扁 */
-.eyeball, .rim { transform-origin: center; transition: transform 0.09s ease; }
-.eye.blink .eyeball, .eye.blink .rim { transform: scaleY(0.08); }
-.eye.blink .pupil { transform: scaleY(0.1) !important; }
+/* 头晕：双眼紧闭，白点消失 */
+.orb-wrap[data-mood="dizzy"] .pupil-white,
+.orb-wrap[data-mood="shake"] .pupil-white { opacity: 0; }
 
-/* 表情：认真（眯眼） */
-.pet[data-mood="serious"] .eyeball, .pet[data-mood="serious"] .rim { transform: scaleY(0.55); }
-.pet[data-mood="serious"] .body { animation-duration: 5s; }
+/* 头晕金星 */
+.dizzy-stars { opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }
+.orb-wrap[data-mood="dizzy"] .dizzy-stars { opacity: 1; }
+.star-orbit { transform-box: view-box; transform-origin: 210px 44px; animation: starSpin 1.1s linear infinite; }
+.star path { fill: #ffc233; stroke: #ffd976; stroke-width: 1; filter: drop-shadow(0 0 6px rgba(255, 190, 60, 0.75)); }
+.star:nth-child(2) path { fill: #ffd45c; }
+@keyframes starSpin { to { transform: rotate(360deg); } }
 
-/* 表情：开心（眯眼 + 腮红 + 大笑嘴） */
-.pet[data-mood="happy"] .eyeball, .pet[data-mood="happy"] .rim { transform: scaleY(0.3); }
-.pet[data-mood="happy"] #blush { opacity: 1; }
-.pet[data-mood="happy"] #mouth { d: M82 138 Q100 160 118 138; stroke-width: 5; }
+/* 说话状态 */
+.orb-wrap[data-talk="thinking"] .pupil-white { opacity: .35; }
+.orb-wrap[data-talk="streaming"] .pupil-white { opacity: 1; }
 
-/* 表情：好奇（歪头） */
-.pet[data-mood="curious"] .bot { animation: tilt 1.6s ease-in-out infinite; }
-@keyframes tilt {
-  0%, 100% { transform: rotate(-7deg); }
-  50% { transform: rotate(3deg); }
-}
-.pet[data-mood="curious"] #mouth { d: M90 142 Q100 150 110 142; }
-
-/* 表情：困倦 */
-.pet[data-mood="sleepy"] .eyeball, .pet[data-mood="sleepy"] .rim { transform: scaleY(0.16); }
-.pet[data-mood="sleepy"] #zzz { opacity: 1; animation: zfloat 2s ease-in-out infinite; }
-@keyframes zfloat {
-  0% { opacity: 0; transform: translate(0, 8px); }
-  40% { opacity: 1; }
-  100% { opacity: 0; transform: translate(8px, -10px); }
-}
-.pet[data-mood="sleepy"] .bot { animation-duration: 5s; }
-
-/* 表情：惊讶 */
-.pet[data-mood="surprised"] .eyeball, .pet[data-mood="surprised"] .rim { transform: scale(1.18); }
-.pet[data-mood="surprised"] #mouth { d: M94 145 Q100 156 106 145 Z; fill: #59627a; stroke-width: 0; }
-
-/* 装饰显示 */
-.decor { opacity: 0; transition: opacity 0.25s ease; }
-.pet[data-mood="thinking"] #decorThink { opacity: 1; animation: bob 1.4s ease-in-out infinite; }
-.pet[data-mood="busy"] #decorBusy { opacity: 1; animation: bob 0.9s ease-in-out infinite; }
-.pet[data-mood="happy"] #decorHappy { opacity: 1; animation: bob 1.6s ease-in-out infinite; }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-
-/* 台词气泡 */
-.bubble {
-  position: absolute;
-  left: 50%;
-  top: -6px;
-  transform: translate(-50%, -6px) scale(0.92);
-  max-width: 168px;
-  padding: 8px 12px;
-  background: rgba(255,255,255,0.96);
-  color: #2b3344;
-  font: 12px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  border-radius: 12px;
-  box-shadow: 0 6px 20px rgba(27,34,48,0.16);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease, transform 0.25s ease;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.bubble.show { opacity: 1; transform: translate(-50%, -10px) scale(1); }
-.bubble::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 10px; height: 10px;
-  background: rgba(255,255,255,0.96);
-  transform: translateX(-50%) rotate(45deg);
-  border-radius: 2px;
+@media (prefers-reduced-motion: reduce) {
+  .focus-ring, .star-orbit { animation: none; }
 }
