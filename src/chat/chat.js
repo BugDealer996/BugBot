@@ -10,13 +10,13 @@
   const T = {
     zh: {
       title: 'BugBot 对话',
-      welcome: '嗨～我是 BugBot！想聊什么都可以，或点下面的快捷问题。',
-      quick: ['你能做什么？', '怎么传文件？', '怎么插入 API？', '帮我压缩文本'],
-      placeholder: '输入消息，或上传文字文件让我清洗压缩…',
+      welcome: '嗨～我是 BugBot，说话或打字都可以。',
+      quick: [],
+      placeholder: '说点什么…',
       thinking: '让我想想…', replying: '正在回答…',
       noApi: '还没有插入 API。点「插入 API」填写你的接口信息后就能和我自由聊天啦～（本地知识问题我依然可以回答）',
       localFallback: '（未配置 API，以下为本地知识回答）',
-      upload: '上传文字文件清洗', md: 'Markdown', pdf: 'PDF', xml: 'XML', clear: '清空记忆',
+      upload: '上传文件并分析', md: 'Markdown', pdf: 'PDF', xml: 'XML', clear: '清空记忆',
       dupTitle: '检测到重复下载', dupMsg: '这个文件你已经下载过一次了，还要继续下载吗？', keep: '继续下载', stop: '取消',
       blockedTitle: '这个问题好像问过', blockedMsg: '你刚才问过一个很相似的问题，还要继续问吗？', goOn: '继续提问', giveUp: '放弃',
       blockedDone: '已拦下这次重复提问。',
@@ -25,18 +25,26 @@
       error: '呜，回复出错了：', memory: '本地记忆 {n} 条',
       clearConfirmTitle: '清空本地记忆', clearConfirmMsg: '确定要清空所有本地对话记忆吗？此操作不可撤销。', clearOk: '清空', clearNo: '取消', cleared: '本地记忆已清空',
       downloading: '已保存到本机', blockedDownload: '已取消下载',
-      attachHint: '支持 txt / md / json / csv / log / html 等文字文件',
-      emoteThinking: '让我想想～', emoteHappy: '回答好啦！'
+      attachHint: '支持 PDF / Word / txt / md 等文件，上传后自动分析',
+      emoteThinking: '让我想想～', emoteHappy: '回答好啦！',
+      agentWorking: '正在帮你做事…', agentApprove: '需要你确认', agentAllowed: '已允许', agentDenied: '已取消',
+      agentStep: '执行', agentSkip: '已跳过', agentDone: '完成', agentFail: '失败',
+      approveHint: '写文件 / 操作应用前会先问你，点「允许」才会执行',
+      agentHint: '说句话就能让我干活 · ＋ 上传 · ↧ 导出',
+      agentNoApi: 'Agent 功能需要你先插入 DeepSeek API。',
+      voiceOff: '', voiceWake: '',
+      voiceListening: '在听…', voiceHeard: '听到：', voiceDone: '',
+      voiceError: '需要麦克风权限 · 点此去系统设置授权', voiceShortcut: ''
     },
     en: {
       title: 'BugBot Chat',
-      welcome: 'Hi~ I am BugBot! Ask me anything, or tap a quick question below.',
-      quick: ['What can you do?', 'How to transfer files?', 'How to insert API?', 'Compress my text'],
-      placeholder: 'Type a message, or upload a text file to clean…',
+      welcome: 'Hi~ I am BugBot. Just talk or type.',
+      quick: [],
+      placeholder: 'Say something…',
       thinking: 'Let me think…', replying: 'Replying…',
       noApi: 'No API inserted yet. Tap "Insert API" to chat freely~ (I can still answer local questions.)',
       localFallback: '(No API configured — answer from local knowledge)',
-      upload: 'Upload text file', md: 'Markdown', pdf: 'PDF', xml: 'XML', clear: 'Clear memory',
+      upload: 'Upload & analyze file', md: 'Markdown', pdf: 'PDF', xml: 'XML', clear: 'Clear memory',
       dupTitle: 'Duplicate download detected', dupMsg: 'You have downloaded this file before. Continue anyway?', keep: 'Keep downloading', stop: 'Cancel',
       blockedTitle: 'Looks familiar', blockedMsg: 'You asked something very similar recently. Still want to ask?', goOn: 'Keep asking', giveUp: 'Give up',
       blockedDone: 'Blocked this repeated question.',
@@ -45,8 +53,16 @@
       error: 'Oops, reply failed: ', memory: '{n} local memories',
       clearConfirmTitle: 'Clear local memory', clearConfirmMsg: 'Delete all local conversation memory? This cannot be undone.', clearOk: 'Clear', clearNo: 'Cancel', cleared: 'Local memory cleared',
       downloading: 'Saved to this device', blockedDownload: 'Download canceled',
-      attachHint: 'Supports txt / md / json / csv / log / html text files',
-      emoteThinking: 'Hmm, let me think~', emoteHappy: 'All done!'
+      attachHint: 'Supports PDF / Word / txt / md — uploaded files are analyzed automatically',
+      emoteThinking: 'Hmm, let me think~', emoteHappy: 'All done!',
+      agentWorking: 'Working on it…', agentApprove: 'Needs your OK', agentAllowed: 'Allowed', agentDenied: 'Canceled',
+      agentStep: 'Run', agentSkip: 'Skipped', agentDone: 'Done', agentFail: 'Failed',
+      approveHint: 'Files & app control ask first — click Allow to run',
+      agentHint: 'Just tell me what to do · + upload · ↧ export',
+      agentNoApi: 'Agent needs a DeepSeek API key first.',
+      voiceOff: '', voiceWake: '',
+      voiceListening: 'Listening…', voiceHeard: 'Heard: ', voiceDone: '',
+      voiceError: 'Microphone permission needed · tap to open System Settings', voiceShortcut: ''
     }
   }[LANG];
 
@@ -60,26 +76,12 @@
   let userQuestions = []; // 本地记录的用户提问（用于相似度拦截）
   let busy = false;
   let hasApi = false;
+  let pendingAttachment = null; // 已选择但尚未发送的文件（选文件只挂载，点发送才提交）
 
   /* -------- 初始化 -------- */
   $('title').textContent = T.title;
   $('welcome').textContent = T.welcome;
   input.placeholder = T.placeholder;
-  $('hint').textContent = T.attachHint;
-  $('uploadText').textContent = T.upload;
-  $('mdText').textContent = T.md;
-  $('pdfText').textContent = T.pdf;
-  $('xmlText').textContent = T.xml;
-  $('clearText').textContent = T.clear;
-
-  $('quick').innerHTML = '';
-  T.quick.forEach((q) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = q;
-    b.addEventListener('click', () => send(q));
-    $('quick').appendChild(b);
-  });
 
   api.invoke('settings:get').then((s) => { hasApi = !!(s && s.api && s.api.baseUrl && s.api.key); });
 
@@ -93,13 +95,8 @@
       });
     }
   });
-  refreshMemory();
-
-  function refreshMemory() {
-    api.invoke('memory:count').then((n) => {
-      $('memory').textContent = T.memory.replace('{n}', n || 0);
-    });
-  }
+  // 记忆计数已从标题栏移除（极简），保留空操作以兼容其它调用点
+  function refreshMemory() {}
 
   function addMsg(text, who) {
     const el = document.createElement('div');
@@ -150,12 +147,27 @@
   }
 
   /* -------- 发送 -------- */
-  async function send(question) {
-    const q = String(question || '').trim();
+  // opts.display：气泡里显示的短文本（附件用），opts.skipRepeat：跳过重复拦截
+  async function send(question, opts) {
+    opts = opts || {};
+    let q = String(question || '').trim();
     if (!q || busy) return;
+    let display = String(opts.display || q);
 
-    // 重复提问拦截（≥90% 相似度）
-    const repeated = userQuestions.some((prev) => Sim.similar(q, prev) >= 0.9);
+    // 有暂存附件：把文件内容拼进问题上下文，气泡只显示用户输入 + 📎 文件名
+    if (pendingAttachment) {
+      const f = pendingAttachment;
+      const prefix = LANG === 'en'
+        ? '[Attached file: ' + f.name + ']\n\n' + f.content + '\n\nUser question: '
+        : '[附件：' + f.name + ']\n\n' + f.content + '\n\n用户的问题：';
+      q = prefix + q;
+      display = '📎 ' + f.name + '\n' + display;
+      pendingAttachment = null;
+      renderAttachChip();
+    }
+
+    // 重复提问拦截（≥90% 相似度）——附件内容不参与
+    const repeated = !opts.skipRepeat && userQuestions.some((prev) => Sim.similar(display, prev) >= 0.9);
     if (repeated) {
       const go = await showConfirm({
         title: T.blockedTitle, msg: T.blockedMsg, icon: '?',
@@ -166,32 +178,29 @@
 
     busy = true;
     input.value = '';
-    userQuestions.push(q);
-    addMsg(q, 'user');
+    userQuestions.push(display);
+    addMsg(display, 'user');
     chatHistory.push({ role: 'user', content: q });
 
-    setStatus('thinking', T.thinking);
-    api.invoke('pet:emote', { mood: 'thinking', text: T.emoteThinking, hold: 4000 });
-
-    // 构造给 API 的消息（含本地记忆上下文，越用越懂用户）
+    // 系统提示：有 API 时让 Agent 自主决定是否调用工具干活
     const system = {
       role: 'system',
       content: LANG === 'zh'
-        ? '你是 BugBot，一个可爱、乐于助人的桌面小机器人助手。用简短友好、亲切的中文回答。你了解用户的历史对话，请据此保持连贯。'
-        : 'You are BugBot, a cute and helpful desktop robot assistant. Reply briefly and warmly in English. You know the user\'s chat history — stay consistent.'
+        ? '你是 BugBot，一个可爱、能干活的桌面小机器人。用简短友好的中文回答，并保持与历史对话连贯。'
+        : 'You are BugBot, a cute and capable desktop robot. Reply briefly and warmly in English, staying consistent with history.'
     };
     const messages = [system].concat(chatHistory.slice(-20));
 
+    setStatus('thinking', hasApi ? T.agentWorking : T.thinking);
+    api.invoke('pet:emote', { mood: 'thinking', text: T.emoteThinking, hold: 4000 });
+
     let result = null;
     if (hasApi) {
-      // 有 API：优先真实对话；主进程成功时会写入本地记忆
-      result = await api.invoke('chat:ask', { messages });
-      if (result && result.ok) {
-        result.local = false; // API 回答，记忆已由主进程写入
-      }
+      // Agent 循环：模型可直接调用工具执行真实操作，中高风险动作会走确认条
+      result = await api.invoke('agent:run', { messages, lang: LANG });
     }
 
-    // 无 API 或 API 失败（含未配置）→ 本地知识兜底（主进程会写入记忆）
+    // 无 API 或 Agent 失败 → 本地知识兜底
     if (!result || !result.ok) {
       const reason = result && result.error ? result.error : null;
       const local = await api.invoke('chat:local', q);
@@ -201,29 +210,41 @@
       result = { ok: true, reply: prefix + (local && local.reply ? local.reply : ''), local: true };
     }
 
-    setStatus('streaming', T.replying);
+    setStatus(null, '');
     const botMsg = addMsg('', 'bot');
     typeOut(botMsg, result.reply || '', () => {
-      setStatus(null, '');
       busy = false;
-      if (!result.local) {
-        chatHistory.push({ role: 'assistant', content: result.reply });
-      } else {
-        // 本地回答也已由主进程记入记忆，这里同步上下文
-        chatHistory.push({ role: 'assistant', content: result.reply });
-      }
+      chatHistory.push({ role: 'assistant', content: result.reply || '' });
       api.invoke('pet:emote', { mood: 'happy', text: T.emoteHappy, hold: 1800 });
       refreshMemory();
       input.focus();
     });
   }
 
-  /* -------- 上传文字文件清洗 -------- */
+  /* -------- 上传文件：只挂载附件，等用户输入问题并点发送 -------- */
+  function renderAttachChip() {
+    const chip = $('attachChip');
+    if (pendingAttachment) {
+      const chars = Array.from(pendingAttachment.content || '').length;
+      $('attachName').textContent = pendingAttachment.name + '（' + chars + ' 字）';
+      chip.classList.add('show');
+      input.placeholder = LANG === 'en' ? 'Ask about this file…' : '针对这个文件，问点什么…';
+    } else {
+      chip.classList.remove('show');
+      input.placeholder = T.placeholder;
+    }
+  }
+  $('attachRemove').addEventListener('click', () => { pendingAttachment = null; renderAttachChip(); input.focus(); });
   $('upload').addEventListener('click', async () => {
-    const file = await api.pickTextFile();
-    if (!file || typeof file.content !== 'string') return;
-    const result = Cleaner.clean(file.content);
-    showCleanResult(file.name, result);
+    if (busy) return;
+    const file = await api.pickAttachFile();
+    if (!file) return;
+    if (file.error) { addMsg('⚠️ ' + file.error, 'bot'); return; }
+    if (typeof file.content !== 'string') return;
+    // 只暂存附件并显示一个小卡片，不发送、不输出；用户自己输入问题后点发送。
+    pendingAttachment = file;
+    renderAttachChip();
+    input.focus();
   });
 
   function showCleanResult(name, result) {
@@ -271,12 +292,22 @@
     if (saved && saved.ok) addMsg('✓ ' + T.downloading + ' · ' + res.name, 'bot');
     else if (saved && saved.blocked) addMsg(T.blockedDownload, 'bot');
   }
-  $('exportMd').addEventListener('click', () => exportAndDownload('md'));
-  $('exportPdf').addEventListener('click', () => exportAndDownload('pdf'));
-  $('exportXml').addEventListener('click', () => api.invoke('menu:xml'));
+  // 导出菜单：点 ↧ 展开，选格式/清空后自动收起
+  const exportMenu = $('exportMenu');
+  $('exportToggle').addEventListener('click', (e) => {
+    e.preventDefault();
+    exportMenu.classList.toggle('open');
+  });
+  document.addEventListener('click', (e) => {
+    if (!exportMenu.contains(e.target) && e.target !== $('exportToggle')) exportMenu.classList.remove('open');
+  });
+  $('exportMd').addEventListener('click', () => { exportMenu.classList.remove('open'); exportAndDownload('md'); });
+  $('exportPdf').addEventListener('click', () => { exportMenu.classList.remove('open'); exportAndDownload('pdf'); });
+  $('exportXml').addEventListener('click', () => { exportMenu.classList.remove('open'); api.invoke('menu:xml'); });
 
   /* -------- 清空记忆 -------- */
   $('clearMemory').addEventListener('click', async () => {
+    exportMenu.classList.remove('open');
     const ok = await showConfirm({
       title: T.clearConfirmTitle, msg: T.clearConfirmMsg, icon: '⟲',
       okText: T.clearOk, cancelText: T.clearNo
@@ -289,13 +320,134 @@
     addMsg(T.cleared, 'bot');
   });
 
+  /* -------- Agent：执行轨迹 + 分级确认 -------- */
+  let stepZone = null;
+  function ensureStepZone() {
+    if (stepZone && stepZone.isConnected) return stepZone;
+    stepZone = document.createElement('div');
+    stepZone.className = 'agent-steps';
+    messagesEl.appendChild(stepZone);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return stepZone;
+  }
+  function stepSummary(ev) {
+    if (ev.type === 'tool') {
+      const r = ev.result || {};
+      const label = r.degraded ? (LANG === 'zh' ? '已降级' : 'Fallback')
+        : r.canceled ? T.agentSkip
+          : r.ok !== false ? T.agentDone : T.agentFail;
+      return {
+        cls: r.canceled ? 'skip' : (r.ok === false ? 'err' : 'ok'),
+        ico: r.ok === false ? '!' : '✓',
+        text: '<b>' + escHtml(ev.name || 'tool') + '</b> · ' + escHtml(label) +
+          ((r.ok === false ? (r.error || r.text) : r.text)
+            ? ' — ' + escHtml(String(r.ok === false ? (r.error || r.text) : r.text).slice(0, 120))
+            : '')
+      };
+    }
+    return null;
+  }
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  }
+  function addStep(ev) {
+    const info = stepSummary(ev);
+    if (!info) return;
+    const zone = ensureStepZone();
+    const el = document.createElement('div');
+    el.className = 'agent-step ' + info.cls;
+    el.innerHTML = '<span class="st-ico">' + info.ico + '</span><span class="st-txt">' + info.text + '</span>';
+    zone.appendChild(el);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  api.on('agent:event', (ev) => {
+    if (!ev) return;
+    if (ev.kind === 'step' && ev.type === 'tool') addStep(ev);
+    if (ev.type === 'reminder') {
+      addMsg('⏰ ' + ev.title + (ev.note ? '\n' + ev.note : ''), 'bot');
+    }
+  });
+
+  // 主进程请求确认：内嵌小条，不打断输入焦点
+  let pendingApproval = null;
+  function showApproval(evt) {
+    pendingApproval = evt;
+    $('approveTitle').textContent = T.agentApprove + ' · ' + (evt.label || evt.name);
+    let detail = '';
+    const a = evt.args || {};
+    if (evt.name === 'write_report') detail = (a.title || '') + ' · ' + (a.format || 'docx');
+    else if (evt.name === 'write_code') detail = a.path || '';
+    else if (evt.name === 'apple_action') detail = (a.kind || '') + (a.app ? ' · ' + a.app : '') + (a.title ? ' · ' + a.title : '');
+    else if (evt.name === 'feed_send') {
+      const what = a.source === 'local' ? (a.path || '本机文件') : (a.name || 'Feed 文件');
+      detail = '发给 ' + (a.to || '?') + ' · ' + what;
+    }
+    else if (evt.name === 'email_compose') {
+      detail = '发给 ' + (a.to || '?') + (a.subject ? ' · ' + a.subject : ' · 邮件草稿');
+    }
+    else detail = JSON.stringify(a).slice(0, 90);
+    $('approveDetail').textContent = detail || T.approveHint;
+    $('approveIcon').textContent = evt.name === 'write_code' ? '{ }' : evt.name === 'write_report' ? '¶' : evt.name === 'feed_send' ? '⇪' : evt.name === 'email_compose' ? '✉' : '✎';
+    $('approveBar').classList.add('show');
+  }
+  function answerApproval(approved) {
+    if (!pendingApproval) return;
+    api.send('agent:approve', { id: pendingApproval.id, approved });
+    pendingApproval = null;
+    $('approveBar').classList.remove('show');
+  }
+  $('approveYes').addEventListener('click', () => answerApproval(true));
+  $('approveNo').addEventListener('click', () => answerApproval(false));
+  api.on('agent:approval', showApproval);
+
+  // 起草完成后弹窗：只负责把 Outlook 网页草稿重新拉到眼前，绝不代你发送。
+  api.on('agent:draft-ready', (evt) => {
+    if (!evt || !evt.url) return;
+    const who = String(evt.to || '');
+    const subject = String(evt.subject || '');
+    const desc = who + (subject ? ' · ' + subject : '');
+    const desktop = evt.target !== 'outlook-web';
+    showConfirm({
+      title: LANG === 'zh' ? '邮件草稿已就绪' : 'Email draft ready',
+      msg: LANG === 'zh'
+        ? '发给 ' + desc + '。撰写窗口已在' + (desktop ? ' Microsoft Outlook 桌面版' : ' Outlook 网页版') + '打开，请核对后亲手点发送；BugBot 不会自动发送。'
+        : 'Draft for ' + desc + ' is open in ' + (desktop ? 'Microsoft Outlook desktop' : 'Outlook on the web') + '. Review it and press Send yourself; BugBot never sends automatically.',
+      icon: '✉',
+      okText: LANG === 'zh' ? '重新打开草稿' : 'Reopen draft',
+      cancelText: LANG === 'zh' ? '知道了' : 'Got it'
+    }).then((ok) => {
+      if (ok) api.invoke('shell:open-safari', evt.url, evt.target);
+    });
+  });
+
+  /* -------- 语音：极简瞬时反馈（打开对话窗即自动监听，由主进程控制） -------- */
+  const voiceBar = $('voiceBar');
+  function renderVoice(state, text) {
+    if (!voiceBar) return;
+    let msg = '', show = false, err = false;
+    if (state === 'listening') { msg = T.voiceListening; show = true; }
+    else if (state === 'heard') { msg = T.voiceHeard + (text || ''); show = true; }
+    else if (state === 'error') { msg = T.voiceError; show = true; err = true; }
+    // off / wake / done 不显示——语音常态在后台运行，不打扰视线
+    voiceBar.textContent = msg;
+    voiceBar.classList.toggle('show', show);
+    voiceBar.classList.toggle('err', err);
+    voiceBar.classList.toggle('actionable', err); // 授权提示：可点击
+    clearTimeout(renderVoice._t);
+    if (show && !err) renderVoice._t = setTimeout(() => renderVoice('done'), 2600);
+  }
+  // 点授权提示 → 打开系统设置的麦克风/语音识别隐私页
+  if (voiceBar) voiceBar.addEventListener('click', () => {
+    if (!voiceBar.classList.contains('err')) return;
+    if (api.voiceOpenSettings) api.voiceOpenSettings().catch(() => {});
+  });
+  api.on('voice:status', (ev) => { if (ev) renderVoice(ev.state, ev.text); });
+
   /* -------- 表单 / 窗口控制 -------- */
   $('form').addEventListener('submit', (e) => { e.preventDefault(); send(input.value); });
-  $('close').addEventListener('click', () => {
-    api.invoke('chat:cleanup'); // 关闭对话清理未下载的临时文件
-    api.invoke('win:close');
-  });
-  $('minimize').addEventListener('click', () => api.invoke('win:minimize'));
+  // 关闭交给 macOS 原生标题栏红键；窗口卸载时清理未下载的临时文件
+  window.addEventListener('beforeunload', () => { api.invoke('chat:cleanup'); });
 
   // 前台状态 → 表情
   api.on('front-state', (state) => {

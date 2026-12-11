@@ -11,13 +11,10 @@
   <div class="shell">
     <div class="window">
       <div class="titlebar">
-        <span class="bot-dot"></span>
         <span class="title" id="title">BugBot 对话</span>
         <span class="spacer"></span>
-        <span class="memory" id="memory"></span>
-        <button class="minimize" id="minimize" type="button" title="—">−</button>
-        <button class="close" id="close" type="button" title="×">×</button>
       </div>
+      <div class="voice-bar" id="voiceBar" aria-live="polite"></div>
 
       <div class="messages" id="messages">
         <div class="msg bot" id="welcome"></div>
@@ -28,22 +25,38 @@
         <span id="statusText"></span>
       </div>
 
-      <div class="quick" id="quick"></div>
-
-      <div class="tools">
-        <button class="tool" id="upload" type="button" title="上传文字文件清洗压缩">⇧ <span id="uploadText">上传文字文件清洗</span></button>
-        <button class="tool" id="exportMd" type="button" title="导出对话为 Markdown">↓ <span id="mdText">Markdown</span></button>
-        <button class="tool" id="exportPdf" type="button" title="导出对话为 PDF">↓ <span id="pdfText">PDF</span></button>
-        <button class="tool" id="exportXml" type="button" title="选择部分导出 XML（数字孪生）">{ } <span id="xmlText">XML</span></button>
-        <button class="tool subtle" id="clearMemory" type="button" title="清空本地记忆">⟲ <span id="clearText">清空记忆</span></button>
+      <div class="attach-chip" id="attachChip" aria-live="polite">
+        <span class="attach-icon">📎</span>
+        <span class="attach-name" id="attachName"></span>
+        <button class="attach-remove" id="attachRemove" type="button" title="移除附件">×</button>
       </div>
 
       <form class="input-row" id="form">
+        <button class="icon-btn" id="upload" type="button" title="上传文件（PDF / Word / 文本）并分析">＋</button>
         <input id="input" type="text" autocomplete="off" />
+        <div class="export-wrap">
+          <button class="icon-btn" id="exportToggle" type="button" title="导出对话">↧</button>
+          <div class="export-menu" id="exportMenu">
+            <button id="exportMd" type="button">Markdown</button>
+            <button id="exportPdf" type="button">PDF</button>
+            <button id="exportXml" type="button">XML</button>
+            <button id="clearMemory" type="button" class="danger">清空记忆</button>
+          </div>
+        </div>
         <button type="submit" id="send" aria-label="Send">↑</button>
       </form>
-      <div class="hint" id="hint">输入消息，或上传文字文件让我清洗压缩…</div>
     </div>
+  </div>
+
+  <!-- Agent 操作确认条：低风险直接执行，写文件/深度操作时内嵌询问 -->
+  <div class="approve-bar" id="approveBar" aria-live="assertive">
+    <div class="approve-icon" id="approveIcon">✎</div>
+    <div class="approve-body">
+      <div class="approve-title" id="approveTitle"></div>
+      <div class="approve-detail" id="approveDetail"></div>
+    </div>
+    <button class="approve-no" id="approveNo" type="button">取消</button>
+    <button class="approve-yes" id="approveYes" type="button">允许</button>
   </div>
 
   <!-- 拦截弹窗：重复提问 / 重复下载 -->

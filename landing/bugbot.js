@@ -1,164 +1,143 @@
 /* ============================================================
-   BugBot 介绍页 —— 完整惊喜交互引擎
-   照搬昨天绘制的 BugBot：液态玻璃球 + GrokBot 53 状态表情 +
-   眼神跟随 + 真实眨眼 + 情绪流转 + 庆祝转圈 + 头晕 + 彩纸 + 光标特效
+   BugBot 介绍页 —— 平台特化交互层
+   共享表情数据 / 弹簧 / 眨眼 / 眼形渲染统一来自 window.BugBotCore。
+   本文件只负责网页特有行为：滚动彩蛋、卡片倾斜、彩纸、点击菜单、球色切换。
    ============================================================ */
 (function () {
   'use strict';
 
+  const C = window.BugBotCore;
+  if (!C) { console.error('[BugBot] 缺少 bugbot-core.js'); return; }
+  const {
+    Spring, BlinkEngine, EXPR, POOLS, BORED_EYE, SCENE_EXPR,
+    TIMING, EYE_OPEN_RY, createRng, resolveSceneExpression,
+    applyFx, bakedEyeFor, renderEyeGeometry, renderEyeArt, poseFor
+  } = C;
+
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = C.clamp;
   const rand = (a, b) => a + Math.random() * (b - a);
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const say = (...args) => (typeof window.__bugbotSay === 'function' ? window.__bugbotSay(...args) : null);
   const speeches = () => (typeof window.__bugbotSpeeches === 'function' ? window.__bugbotSpeeches() : ['点点我呀～']);
+  const line = (k) => (typeof window.__bugbotLine === 'function' ? window.__bugbotLine(k) : '');
 
-  /* ---------- spring ---------- */
-  class Spring {
-    constructor(v = 0, k = 0.11, d = 0.78) { this.value = v; this.target = v; this.velocity = 0; this.k = k; this.d = d; }
-    set(t) { this.target = t; }
-    step() { const f = (this.target - this.value) * this.k; this.velocity = (this.velocity + f) * this.d; this.value += this.velocity; return this.value; }
-  }
+  const {
+    DIZZY_MS, SHAKE_MS, WAKING_MS, CELEBRATE_MS,
+    T_BORED, T_STANDBY, T_SLEEP, SPIN_CHARGE_MS
+  } = TIMING;
 
   /* ---------- eyes DOM ---------- */
   const orbWrap = $('#orbWrap');
   const orb = $('#heroBot');
   if (!orbWrap || !orb) return;
-  const eL = { look: $('.eye-l .eye-look'), ball: $('#eyeball-l'), rim: $('#eye-rim-l'), clip: $('#eye-clip-ell-l'), white: $('#pupil-white-l'), pupil: $('#pupil-l') };
-  const eR = { look: $('.eye-r .eye-look'), ball: $('#eyeball-r'), rim: $('#eye-rim-r'), clip: $('#eye-clip-ell-r'), white: $('#pupil-white-r'), pupil: $('#pupil-r') };
-  const OPEN_RY = 38;
+  const eL = { look: $('.eye-l .eye-look'), ball: $('#eyeball-l'), rim: $('#eye-rim-l'), clip: $('#eye-clip-ell-l'), white: $('#pupil-white-l'), pupil: $('#pupil-l'), art: $('#eye-art-l'), artClip: $('#eye-art-clippath-l'), artPupil: $('#art-pupil-l') };
+  const eR = { look: $('.eye-r .eye-look'), ball: $('#eyeball-r'), rim: $('#eye-rim-r'), clip: $('#eye-clip-ell-r'), white: $('#pupil-white-r'), pupil: $('#pupil-r'), art: $('#eye-art-r'), artClip: $('#eye-art-clippath-r'), artPupil: $('#art-pupil-r') };
+  let currentExpr = 'happy';
+  const rng = createRng();
+  const blinker = new BlinkEngine();
+
   const openL = new Spring(1, 0.16, 0.66), openR = new Spring(1, 0.16, 0.66);
   const gazeX = new Spring(0, 0.2, 0.66), gazeY = new Spring(0, 0.2, 0.66);
   const pupilScale = new Spring(1, 0.14, 0.72);
   const tilt = new Spring(0, 0.12, 0.78), shiftY = new Spring(0, 0.12, 0.78);
   const followX = new Spring(0, 0.3, 0.68), followY = new Spring(0, 0.3, 0.68);
   const orbX = new Spring(0, 0.07, 0.82), orbY = new Spring(0, 0.07, 0.82);
+  // 体态弹簧：同一张认证脸，靠身体动作区分「抬头一惊」与「拖拽侧倾」
+  const poseTilt = new Spring(0, 0.14, 0.74), poseLift = new Spring(0, 0.14, 0.74);
+  const poseSX = new Spring(1, 0.16, 0.72), poseSY = new Spring(1, 0.16, 0.72);
   let gazeProximity = 0;
 
-  /* ---------- 眨眼引擎（真实参数） ---------- */
-  const BC = 71, BH = 33, BO = 156, BOV = 1.06, BT = BC + BH + BO;
-  const easeOut = (p) => 1 - Math.pow(1 - p, 3);
-  let blink = null;
-  function startBlink(dbl = false) { if (blink) return false; blink = { t: performance.now(), bL: openL.target, bR: openR.target, dbl, second: false }; return true; }
-  function stepBlink(now) {
-    if (now < blink.t) return 1;
-    const el = now - blink.t; let f;
-    if (el < BC) { const p = el / BC; f = 1 - p * p * (3 - 2 * p); }
-    else if (el < BC + BH) f = 0;
-    else if (el < BT) { const p = (el - BC - BH) / BO; f = easeOut(p) + Math.sin(p * Math.PI) * (BOV - 1) * 1.6; }
-    else { if (blink.dbl && !blink.second) { blink.second = true; blink.t = now + 95; blink.bL = openL.target; blink.bR = openR.target; return 1; } blink = null; return null; }
-    return f;
+  function startBlink(double = false) {
+    return blinker.start(performance.now(), openL.target, openR.target, double);
   }
 
-  /* ---------- 53 状态表情（逐字照搬） ---------- */
-  const EXPR = {
-    idle:[1,1,0,0,1,0,0], listening:[.96,.96,0,0,1.05,0,0], thinking:[.75,.75,4,-3,1,0,-1],
-    streaming:[1,1,3,-1,1,0,0], searching:[1.12,1.12,-5,0,1,0,0], reading:[.82,.82,2,4,.95,0,2],
-    working:[.12,.12,0,0,.9,0,0], coding:[.7,.7,4,2,1,0,1], running:[1.25,1.25,0,0,.8,0,0],
-    computing:[1.15,1.15,0,-2,.85,8,0], controlling:[.55,.55,0,0,.85,0,0], waiting:[.9,.9,0,1,1,0,1],
-    blocked:[.3,.3,0,2,.95,-6,2], dizzy:[.05,.05,0,0,1,0,0], finished:[.34,.34,0,-1,1.1,0,-1],
-    failed:[.6,.6,0,4,.85,0,3], sleeping:[.14,.14,0,2,.9,0,2], waking:[1.3,1.3,0,-2,.66,0,-1],
-    happy:[.34,.34,0,-1,1.1,0,-1], excited:[1.15,1.15,0,-2,1.18,0,-1], laughing:[.24,.24,0,-1,1.15,0,0],
-    proud:[.78,.78,-2,-2,1.05,-3,0], curious:[1.12,1.12,3,2,1,2,0], playful:[.9,.9,-5,-2,1.1,-4,0],
-    shy:[.7,.7,-3,3,.95,0,2], surprised:[1.28,1.28,0,0,.66,0,0], suspicious:[.5,.5,5,-1,.9,-6,0],
-    angry:[.44,.44,0,2,.92,-5,1], confused:[.92,.92,4,-3,1,4,0], sad:[.7,.7,0,4,.9,0,3],
-    drowsy:[.24,.24,0,3,.95,0,2], bored:[.2,.2,0,2,.9,0,2], scared:[1.25,1.25,-4,-3,.68,0,-1],
-    celebrate:[.3,.3,0,-2,1.15,0,-1], approving:[.85,.85,0,-1,1.05,0,0],
-    orbit:[1,1,8,-6,1,0,0], radar:[1,1,-9,5,1,0,0], progress:[.85,.85,6,6,1,0,1],
-    spawning:[1.2,1.2,0,-3,.72,0,-1], loading:[.9,.9,7,-6,.95,0,0], dictating:[.82,.82,0,-4,1.02,0,-1],
-    sending:[1,1,11,0,1,0,0], receiving:[1,1,-11,0,1,0,0], uploading:[.9,.9,9,-7,.95,3,-1],
-    writing:[.88,.88,5,5,1,0,1], alerting:[1.25,1.25,0,0,.7,0,0], bouncing:[1.1,1.1,0,-3,1.1,0,-2],
-    'powering-down':[.12,.12,0,2,.9,0,2], humming:[.95,.95,0,0,1.05,0,0], notifying:[1.15,1.15,0,-2,.8,0,-1],
-    dragging:[1,1,6,4,1,0,0], logo:[1,1,0,0,1,0,0], showcase:[1.05,1.05,-2,-2,1.12,-3,0],
-    turntable:[1,1,10,-5,1,0,0], shake:[.58,.58,0,0,.92,18,0], focused:[.72,.72,0,-1,1.08,0,-1]
-  };
-  const ARRIVAL = ['happy','excited','laughing','humming','bouncing','spawning','showcase'];
-  const IDLE = ['idle','listening','thinking','humming','curious','playful','proud','approving','shy','confused','waiting','searching','sad','drowsy','orbit','radar','turntable','showcase','alerting'];
-  const BORED = ['sad','drowsy','bored','scared','angry','failed','sleeping','powering-down'];
-  const TEASE = ['curious','playful','shy','suspicious','alerting'];
   let holdingUntil = 0, scene = 'arrival', lastInteraction = performance.now();
+  let sceneLockUntil = 0; // 场景表情锁：期间闲时轮换/悬停逗弄不得覆盖场景表情
   function markInteraction() { lastInteraction = performance.now(); }
-  function applyExpression(n) { const e = EXPR[n] || EXPR.idle; openL.set(e[0]); openR.set(e[1]); gazeX.set(e[2]); gazeY.set(e[3]); pupilScale.set(e[4]); tilt.set(e[5]); shiftY.set(e[6]); }
+
+  function applyExpression(n) {
+    currentExpr = n;
+    const e = EXPR[n] || EXPR.idle;
+    openL.set(e[0]); openR.set(e[1]); gazeX.set(e[2]); gazeY.set(e[3]);
+    pupilScale.set(e[4]); tilt.set(e[5]); shiftY.set(e[6]);
+    const pose = poseFor(n);
+    poseTilt.set(pose ? pose.tilt : 0); poseLift.set(pose ? pose.liftY : 0);
+    poseSX.set(pose ? pose.scaleX : 1); poseSY.set(pose ? pose.scaleY : 1);
+    if (orbWrap) { if (pose) orbWrap.dataset.pose = n; else delete orbWrap.dataset.pose; }
+    applyFx(orbWrap, n);
+    // 把此刻情绪摆到首屏状态徽章上（隐藏彩蛋可视化）
+    if (typeof window.__bugbotMood === 'function') window.__bugbotMood(n);
+  }
   applyExpression('happy');
   function playExpression(n, hold = 2600) { applyExpression(n); holdingUntil = performance.now() + hold; }
   function setMood(n) { if (orbWrap) orbWrap.dataset.mood = n; }
   setMood('happy');
   function isLocked() { return !!(orbWrap && /^(dizzy|shake|waking|celebrate)$/.test(orbWrap.dataset.mood)); }
 
-  let seed = (Date.now() ^ 0x9e3779b9) >>> 0;
-  function r01() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
-  function draw(pool, key) { if (!decks[key] || !decks[key].length) { const a = pool.slice(); for (let i=a.length-1;i>0;i--){const j=Math.floor(r01()*(i+1));[a[i],a[j]]=[a[j],a[i]];} decks[key]=a; } return decks[key].pop(); }
-  const decks = {};
-
   /* 场景轮换 */
   setInterval(() => {
     const now = performance.now();
-    if (now < holdingUntil || isLocked()) return;
-    if (scene === 'arrival') { applyExpression(draw(ARRIVAL,'a')); holdingUntil = now + 2400 + r01()*1400; }
-    else { applyExpression(draw(IDLE,'i')); holdingUntil = now + 2800 + r01()*2600; }
+    if (now < holdingUntil || now < sceneLockUntil || isLocked()) return;
+    if (scene === 'arrival') {
+      applyExpression(rng.draw(POOLS.ARRIVAL, 'arrival'));
+      holdingUntil = now + 2400 + rng.next() * 1400;
+    } else {
+      applyExpression(rng.draw(POOLS.IDLE, 'idle'));
+      holdingUntil = now + 2800 + rng.next() * 2600;
+    }
   }, 900);
 
-  /* 情绪机：太久不理 → 无聊；逗弄 → 好奇 */
-  const DIZZY_MS = 2200, SHAKE_MS = 900, WAKING_MS = 1600;
-  let dizzyUntil = 0, shakeUntil = 0, wakingUntil = 0, spinCharge = 0;
+  /* 情绪机（逐帧照搬 grokbot 状态机）：
+     5 分钟没理 → 负面小情绪随机；30 分钟 → idle 待机；35 分钟 → sleeping 睡眠；
+     摇醒 → waking(surprised) → idle 1.6s */
+  let dizzyUntil = 0, shakeUntil = 0, wakingUntil = 0, spinCharge = 0, dizzyCooldownUntil = 0;
+  function applyMoodExpression(name) {
+    // 负面表情按映射换「眼神」：suspicious/angry→squinted，bored→sleepy，scared→surprised
+    const eye = BORED_EYE[name];
+    playExpression(eye || name, 1e9);
+  }
   setInterval(() => {
-    const mood = orbWrap.dataset.mood, now = performance.now();
+    const mood = orbWrap.dataset.mood, now = performance.now(), away = now - lastInteraction;
     if (mood === 'dizzy' && now >= dizzyUntil) { setMood('shake'); shakeUntil = now + SHAKE_MS; playExpression('shake', SHAKE_MS); return; }
     if (mood === 'shake') { if (now >= shakeUntil) { setMood('waking'); wakingUntil = now + WAKING_MS; playExpression('waking', WAKING_MS); scene = 'idle'; } return; }
-    if (mood === 'waking') { if (now >= wakingUntil && now-lastInteraction>12000) { setMood('bored'); playExpression(draw(BORED,'b'),1e9); } else if (now>=wakingUntil) { setMood('happy'); holdingUntil=now+600; } return; }
+    if (mood === 'waking') { if (now >= wakingUntil) { setMood('happy'); scene = 'idle'; applyExpression('surprised'); holdingUntil = now + 1600; setTimeout(()=>{ if(orbWrap.dataset.mood==='happy') applyExpression('idle'); },1600); } return; }
     if (now < dizzyUntil) return;
-    if (now - lastInteraction > 12000 && mood !== 'bored') { setMood('bored'); playExpression(draw(BORED,'b'),1e9); say(speeches()[Math.floor(Math.random()*speeches().length)]); }
+    if (away >= T_SLEEP && mood !== 'sleeping') { setMood('sleeping'); applyExpression('sleeping'); return; }
+    if (away >= T_STANDBY && mood !== 'standby') { setMood('standby'); applyExpression('idle'); return; }
+    if (away >= T_BORED && mood !== 'bored') { setMood('bored'); applyMoodExpression(rng.draw(POOLS.BORED, 'bored')); say(speeches()[Math.floor(Math.random()*speeches().length)]); return; }
+    if (away < T_BORED && mood === 'bored') { setMood('happy'); scene = 'arrival'; holdingUntil = now + 600; }
   }, 700);
 
   /* 自然眨眼 */
   (function blinkLoop() {
-    setTimeout(() => { if (orbWrap.dataset.mood !== 'focused') startBlink(Math.random()<0.22); blinkLoop(); },
-      (performance.now()-lastInteraction>6000) ? 5000+Math.random()*10000 : 2400+Math.random()*3200);
+    setTimeout(() => { if (orbWrap.dataset.mood !== 'focused') startBlink(Math.random() < 0.22); blinkLoop(); },
+      (performance.now() - lastInteraction > 6000)
+        ? TIMING.BLINK_IDLE_MIN + Math.random() * TIMING.BLINK_IDLE_SPAN
+        : TIMING.BLINK_ACTIVE_MIN + Math.random() * TIMING.BLINK_ACTIVE_SPAN);
   })();
 
-  /* ---------- 3D 庆祝转圈（Canvas 球面投影，照搬） ---------- */
-  const c3 = $('#orb3d'), x3 = c3 ? c3.getContext('2d') : null;
-  const bell = (x,c,w) => Math.exp(-Math.pow((x-c)/w,2));
-  const cExpr = (sp) => ({ blink: Math.min(1, bell(sp,.08,.02)+bell(sp,.54,.02)), winkL: bell(sp,.62,.024), surprise: bell(sp,.45,.03) });
-  function smilePath(ctx,ex,ey,rx,ry){
-    ctx.beginPath(); ctx.moveTo(ex-rx*.82,ey+ry*.58);
-    ctx.bezierCurveTo(ex-rx*1.02,ey+ry*.5,ex-rx*1.05,ey-ry*.3,ex-rx*.72,ey-ry*.78);
-    ctx.bezierCurveTo(ex-rx*.48,ey-ry*1.18,ex+rx*.48,ey-ry*1.18,ex+rx*.72,ey-ry*.78);
-    ctx.bezierCurveTo(ex+rx*1.05,ey-ry*.3,ex+rx*1.02,ey+ry*.5,ex+rx*.82,ey+ry*.58);
-    ctx.bezierCurveTo(ex+rx*.6,ey+ry*.66,ex+rx*.24,ey+ry*.6,ex+rx*.11,ey+ry*.24);
-    ctx.bezierCurveTo(ex+rx*.07,ey-ry*.4,ex-rx*.07,ey-ry*.4,ex-rx*.11,ey+ry*.24);
-    ctx.bezierCurveTo(ex-rx*.24,ey+ry*.6,ex-rx*.6,ey+ry*.66,ex-rx*.82,ey+ry*.58); ctx.closePath();
-  }
-  function draw3D(sp){
-    if(!x3||!c3)return; const W=c3.width,H=c3.height,cx=W/2,cy=H/2,R=W*.376;
-    x3.clearRect(0,0,W,H); const th=sp*720*Math.PI/180;
-    const body=x3.createRadialGradient(cx-R*.34,cy-R*.36,R*.06,cx+R*.06,cy+R*.1,R*1.18);
-    body.addColorStop(0,'#fff');body.addColorStop(.34,'#fbfcfe');body.addColorStop(.62,'#eef2f9');body.addColorStop(.84,'#dde4f1');body.addColorStop(1,'#c6d0e3');
-    x3.save();x3.beginPath();x3.arc(cx,cy,R,0,Math.PI*2);x3.fillStyle=body;x3.fill();x3.clip();
-    const sh=x3.createLinearGradient(cx-R,cy,cx+R,cy);sh.addColorStop(0,'rgba(150,166,196,.05)');sh.addColorStop(.5,'rgba(255,255,255,0)');sh.addColorStop(1,'rgba(120,140,180,.2)');x3.fillStyle=sh;x3.fillRect(cx-R,cy-R,R*2,R*2);
-    const ex=cExpr(sp),lat=-.20,lon0=[-.32,.32],rxB=R*.165,ryB=R*.165,eyeY=cy+R*Math.sin(lat);
-    for(let i=0;i<2;i++){
-      const lon=lon0[i]+th,cl=Math.cos(lon),sl=Math.sin(lon),z=cl*Math.cos(lat);if(z<=.02)continue;
-      const exx=cx+R*Math.cos(lat)*sl,rx=Math.max(1,rxB*Math.abs(cl)),ry=ryB*(.76+.24*z);
-      const wink=i===0?ex.winkL:0,bl=Math.min(1,ex.blink+wink),su=ex.surprise*(1-bl),aS=(1-bl)*(1-su);
-      const eg=x3.createLinearGradient(exx,eyeY-ry*1.2,exx,eyeY+ry*.7);eg.addColorStop(0,'#2b3449');eg.addColorStop(.55,'#171e2d');eg.addColorStop(1,'#090d16');
-      if(aS>.01){x3.save();x3.globalAlpha=aS;smilePath(x3,exx,eyeY,rx,ry);x3.fillStyle=eg;x3.fill();x3.restore();}
-      if(bl>.01){x3.save();x3.globalAlpha=bl;x3.beginPath();x3.moveTo(exx-rx*.88,eyeY+ry*.16);x3.quadraticCurveTo(exx,eyeY-ry*.62,exx+rx*.88,eyeY+ry*.16);x3.lineWidth=ry*.34;x3.lineCap='round';x3.strokeStyle=eg;x3.stroke();x3.restore();}
-      if(su>.01){x3.save();x3.globalAlpha=su;x3.beginPath();x3.ellipse(exx,eyeY,rx*.92,ry*1.16,0,0,Math.PI*2);x3.fillStyle=eg;x3.fill();x3.beginPath();x3.ellipse(exx,eyeY+ry*.1,Math.max(.9,rx*.24),ry*.52,0,0,Math.PI*2);x3.fillStyle='#fff';x3.fill();x3.restore();}
-    }
-    x3.restore();
-    const gl=x3.createRadialGradient(cx-R*.42,cy-R*.46,0,cx-R*.42,cy-R*.46,R*.5);gl.addColorStop(0,'rgba(255,255,255,.92)');gl.addColorStop(.45,'rgba(255,255,255,.28)');gl.addColorStop(1,'rgba(255,255,255,0)');
-    x3.save();x3.beginPath();x3.arc(cx,cy,R,0,Math.PI*2);x3.clip();x3.fillStyle=gl;x3.fillRect(cx-R,cy-R,R*2,R*2);x3.restore();
-  }
-  const CELEBRATE_MS = 3000; let celebrateFrom = 0;
+  let celebrateFrom = 0;
+  // 庆祝 = 本体带表情转两圈；不藏球、不切黑圆、不换 Canvas
   function celebrate() {
     if (reduced) return;
     setMood('celebrate'); playExpression('celebrate', CELEBRATE_MS + 400);
     celebrateFrom = performance.now(); orbWrap.dataset.spinning = 'true';
-    say('耶！开心！🎉'); confettiBurst();
-    setTimeout(() => { celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy'); }, CELEBRATE_MS);
+    say(line('celebrate'));
+    setTimeout(() => {
+      celebrateFrom = 0; delete orbWrap.dataset.spinning; setMood('happy');
+      delete orbWrap.dataset.fx;
+      applyExpression('happy'); holdingUntil = performance.now() + 1400;
+    }, CELEBRATE_MS);
+  }
+
+  /* 戳一下：只切表情与台词，不对球体做压扁形变 */
+  function poke() {
+    if (isLocked()) return;
+    playExpression(rng.next() > 0.5 ? 'surprised' : 'curious', 1400);
+    setMood('happy');
+    say(line('poke'));
   }
 
   /* ---------- 彩纸 + 环境粒子（惊喜） ---------- */
@@ -173,7 +152,7 @@
     for (let i = 0; i < n; i++) ambient.push({
       x: Math.random()*innerWidth, y: Math.random()*innerHeight,
       r: rand(0.8, 2.6), a: rand(.12, .42), vy: rand(-.28, -.07), vx: rand(-.12,.12),
-      phase: Math.random()*Math.PI*2, hue: r01()>.7 ? '#5b6cff' : '#9db6d6'
+      phase: Math.random()*Math.PI*2, hue: rng.next()>.7 ? '#5b6cff' : '#9db6d6'
     });
   }
   resizeFx(); window.addEventListener('resize', resizeFx);
@@ -212,16 +191,10 @@
     fxc.globalAlpha = 1;
   }
 
-  /* ---------- 光标特效（惊喜） ---------- */
-  const ring = $('#cursorRing'), dot = $('#cursorDot');
-  const rx = new Spring(innerWidth/2,.13,.8), ry = new Spring(innerWidth/2,.13,.8);
-  const dxp = new Spring(innerWidth/2,.22,.72), dyp = new Spring(innerHeight/2,.22,.72);
-  let pointer = { x: innerWidth/2, y: innerHeight/2, t: 0 }, lastPointer = { x: pointer.x, y: pointer.y, t: performance.now() };
+  /* ---------- 鼠标跟随（眼神 / 头晕彩蛋 / 光照） ---------- */
+  let lastPointer = { x: innerWidth/2, y: innerHeight/2, t: performance.now() };
 
   window.addEventListener('pointermove', (e) => {
-    pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
-    rx.set(e.clientX); ry.set(e.clientY); dxp.set(e.clientX); dyp.set(e.clientY);
-    document.body.classList.add('cursor-ready');
     // 眼神跟随（相对 orb 中心）
     if (orbWrap) {
       const r = orbWrap.getBoundingClientRect(), cx = r.left+r.width/2, cy = r.top+r.height/2;
@@ -234,7 +207,10 @@
       const now = performance.now(), dt = Math.max(10, now-lastPointer.t);
       const sp = Math.hypot(e.clientX-lastPointer.x,e.clientY-lastPointer.y)/dt;
       const inCycle = /^(dizzy|shake|waking)$/.test(orbWrap.dataset.mood);
-      if (sp > .45 && !inCycle) { spinCharge = Math.min(2000, spinCharge+dt); if (spinCharge>=2000) enterDizzy(now); }
+      if (sp > .8 && !inCycle && now > dizzyCooldownUntil) {
+        spinCharge = Math.min(SPIN_CHARGE_MS, spinCharge + dt);
+        if (spinCharge >= SPIN_CHARGE_MS) enterDizzy(now);
+      }
       else if (!inCycle) spinCharge = Math.max(0, spinCharge-dt*.9);
       lastPointer = { x: e.clientX, y: e.clientY, t: now };
     }
@@ -245,10 +221,10 @@
   }, { passive: true });
 
   function enterDizzy(now) {
-    spinCharge = 0; blink = null; dizzyUntil = now + DIZZY_MS; shakeUntil = 0; wakingUntil = 0;
-    setMood('dizzy'); playExpression('blocked', 420);
-    say('转晕啦…💫');
-    setTimeout(() => { if (orbWrap.dataset.mood === 'dizzy') playExpression('dizzy', DIZZY_MS-420); }, 420);
+    spinCharge = 0; dizzyCooldownUntil = now + 8000;
+    blinker.cancel(); dizzyUntil = now + DIZZY_MS; shakeUntil = 0; wakingUntil = 0;
+    setMood('dizzy'); playExpression('dizzy', DIZZY_MS);
+    say(line('dizzy'));
   }
 
   /* 悬停逗弄 */
@@ -257,26 +233,27 @@
     if (Math.hypot(e.clientX-hover.x,e.clientY-hover.y)>9) { hover={x:e.clientX,y:e.clientY,t:performance.now()}; hovered=false; }
   }, { passive:true });
   setInterval(() => {
-    if (hovered || isLocked()) return;
+    if (hovered || isLocked() || orbWrap.dataset.fx || performance.now() < sceneLockUntil) return;
     const now = performance.now(); if (now-hover.t<700) return;
     if (!orbWrap) return;
     const r = orbWrap.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
     if (Math.hypot(hover.x-cx,hover.y-cy)>r.width*.9) return;
-    hovered=true; markInteraction(); setMood('happy'); playExpression(draw(TEASE,'t'),1700); startBlink(true);
+    hovered=true; markInteraction(); setMood('happy'); playExpression(rng.draw(POOLS.TEASE, 'tease'), 1700); startBlink(true);
   }, 220);
 
   /* ---------- 点击彩蛋 ---------- */
   let clicks = 0, clickT = 0;
   orbWrap.addEventListener('click', (e) => {
+    // 拖拽松手会紧跟着触发 click，用时间戳屏蔽，避免拖动时弹对话框
+    if (window.__bugbotJustDragged && performance.now() - window.__bugbotJustDragged < 260) return;
     markInteraction();
     const now = performance.now();
     if (now-clickT<900) clicks++; else clicks=1;
     clickT = now;
     if (clicks>=5) { clicks=0; celebrate(); return; }
     if (isLocked()) return;
-    playExpression(r01()>.5?'excited':'proud', 2600); setMood('happy');
+    playExpression(rng.next()>.5 ? 'excited' : 'proud', 2600); setMood('happy');
     say(speeches()[Math.floor(Math.random()*speeches().length)]);
-    confettiBurst(null,null,24);
   });
 
   /* 拖拽（视觉位移，带弹性） */
@@ -290,11 +267,17 @@
     if (!dragging) return;
     const ddx=e.clientX-sx, ddy=e.clientY-sy;
     if (Math.abs(ddx)>3||Math.abs(ddy)>3) { moved=true; playExpression('dragging',800); }
+    poseTilt.set(ddx>=0?14:-14); // 顺着拖动方向侧倾，和 notifying 的抬头明显区分
     orbWrap.dataset.tx=`translate(${baseX+ddx}px,${baseY+ddy}px)`;
   });
   window.addEventListener('mouseup', () => {
     if (!dragging) return; dragging=false; delete orbWrap.dataset.drag;
-    if (moved) { markInteraction(); say('被你拖着走啦～'); }
+    // 拖拽结束只记交互，不弹对话气泡；对话框只在「点击」时出现
+    if (moved) {
+      markInteraction(); window.__bugbotJustDragged = performance.now();
+      // 松手回弹：体态弹簧从侧倾/挤压弹回中立
+      poseTilt.set(0); poseLift.set(0); poseSX.set(1); poseSY.set(1);
+    }
   });
 
   /* ---------- 卡片 3D 倾斜（惊喜） ---------- */
@@ -332,8 +315,7 @@
       if (r.top < innerHeight * 0.6 && r.bottom > 0) {
         featsSeen = true;
         setMood('happy'); playExpression('surprised', 1600);
-        say('哇，这么多本领！');
-        confettiBurst(innerWidth*0.5, innerHeight*0.3, 60);
+        say(line('cards'));
       }
     }
   }, { passive: true });
@@ -343,7 +325,7 @@
   let kIdx = 0;
   window.addEventListener('keydown', (e) => {
     const k = e.key.length===1 ? e.key.toLowerCase() : e.key;
-    if (k === KONAMI[kIdx]) { kIdx++; if (kIdx===KONAMI.length) { kIdx=0; celebrate(); say('彩蛋被你找到啦！🎊'); } }
+    if (k === KONAMI[kIdx]) { kIdx++; if (kIdx===KONAMI.length) { kIdx=0; celebrate(); say(line('konami')); } }
     else kIdx = (k===KONAMI[0])?1:0;
   });
 
@@ -356,42 +338,64 @@
     scene = 'arrival';
     playExpression('waking', 700);
     setTimeout(() => playExpression('excited', 1200), 720);
-    setTimeout(() => { confettiBurst(null, null, 90); say('嗨！我是 BugBot ~'); }, 300);
+    setTimeout(() => { say(line('hello')); }, 300);
   }, 260);
 
   /* ---------- 主循环 ---------- */
   const t0 = performance.now();
   function frame(now) {
     const t = (now-t0)/1000;
-    // 光标
-    if (ring && dot) { dxp.step(); dyp.step(); ring.style.transform=`translate3d(${rx.step()}px,${ry.step()}px,0)`; dot.style.transform=`translate3d(${dxp.value}px,${dyp.value}px,0)`; }
     // orb
     const breathe = reduced?0:Math.sin(t*1.1)*5;
     let wobble=0, shakeX=0;
-    if (now<dizzyUntil) wobble=Math.sin(t*16)*4.5;
+    if (now < dizzyUntil) {
+      // 缓慢晃头两下并逐渐收住，比原来的高频抖动自然得多
+      const p = clamp((now - (dizzyUntil - DIZZY_MS)) / DIZZY_MS, 0, 1);
+      const decay = 1 - p * 0.55;
+      wobble = Math.sin(p * Math.PI * 4) * 9 * decay;
+      shakeX = Math.sin(p * Math.PI * 8) * 3 * decay;
+    }
     else if (orbWrap.dataset.mood==='shake') { const p=clamp((shakeUntil-now)/SHAKE_MS,0,1); wobble=Math.sin(t*26)*15*p; shakeX=Math.sin(t*22)*26*p; }
-    if (celebrateFrom) { const sp=clamp((now-celebrateFrom)/CELEBRATE_MS,0,1); if (sp>=1) celebrateFrom=0; else { const e=sp<.5?4*sp*sp*sp:1-Math.pow(-2*sp+2,3)/2; draw3D(e); } }
+    let spinDeg = 0;
+    if (celebrateFrom) {
+      const sp = clamp((now - celebrateFrom) / CELEBRATE_MS, 0, 1);
+      if (sp >= 1) celebrateFrom = 0;
+      else { const e = sp < .5 ? 4*sp*sp*sp : 1-Math.pow(-2*sp+2,3)/2; spinDeg = e * 720; }
+    }
     const tx = orbWrap.dataset.tx || '';
     if (introScale < 1) introScale = Math.min(1, introScale + 0.035);
     const introS = introScale < 1 ? ` scale(${introScale.toFixed(3)})` : '';
-    orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble).toFixed(2)}deg)${introS}`;
-    // eyes
-    let ol,orr;
-    if (blink) { const f=stepBlink(now); if (f==null){ol=clamp(openL.step(),.04,1.3);orr=clamp(openR.step(),.04,1.3);}else{ol=clamp(blink.bL*f,.04,1.4);orr=clamp(blink.bR*f,.04,1.4);openL.value=ol;openR.value=orr;} }
-    else { ol=clamp(openL.step(),.04,1.3);orr=clamp(openR.step(),.04,1.3); }
-    const ryL=OPEN_RY*ol, ryR=OPEN_RY*orr;
-    eL.ball.setAttribute('ry',ryL.toFixed(2)); eL.rim.setAttribute('ry',ryL.toFixed(2)); eL.clip.setAttribute('ry',ryL.toFixed(2));
-    eR.ball.setAttribute('ry',ryR.toFixed(2)); eR.rim.setAttribute('ry',ryR.toFixed(2)); eR.clip.setAttribute('ry',ryR.toFixed(2));
-    const ps=clamp(pupilScale.step(),.6,1.35), tl=tilt.step(), sy=shiftY.step();
-    const ew=1-gazeProximity;
-    const drx=(Math.sin(t*.83)*.5+Math.sin(t*1.71)*.28)*ew, dry=(Math.cos(t*.71)*.42+Math.cos(t*1.33)*.22)*ew;
-    const gx=clamp(gazeX.value,-12,12)*ew+followX.step()+drx, gy=clamp(gazeY.value,-12,12)*ew+followY.step()+dry;
-    const mx=15, my=Math.max(2,Math.min(ryL,ryR)-17), px=clamp(gx,-mx,mx), py=clamp(gy,-my,my);
-    if(eL.look)eL.look.style.transform=`translateY(${sy.toFixed(2)}px) rotate(${tl.toFixed(2)}deg)`;
-    if(eR.look)eR.look.style.transform=`translateY(${sy.toFixed(2)}px) rotate(${(-tl).toFixed(2)}deg)`;
-    if(eL.pupil)eL.pupil.style.transform=`translate(${px.toFixed(2)}px,${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
-    if(eR.pupil)eR.pupil.style.transform=`translate(${px.toFixed(2)}px,${py.toFixed(2)}px) scale(${ps.toFixed(3)})`;
-    const so=$('#star-orbit'); if(so) so.style.animationDuration=(now<dizzyUntil)?'0.55s':'1.1s';
+    const sqx = poseSX.step(), sqy = poseSY.step();
+    orbWrap.style.transform = `${tx} translate3d(${(orbX.step()+shakeX).toFixed(2)}px,${(orbY.step()+breathe+poseLift.step()).toFixed(2)}px,0) rotate(${(orbX.value*.35+wobble+spinDeg+poseTilt.step()).toFixed(2)}deg) scale(${sqx.toFixed(3)},${sqy.toFixed(3)})${introS}`;
+    // eyes —— 渲染逻辑统一由 BugBotCore 提供，这里只算 gaze 参数
+    const blinkF = blinker.step(now);
+    const b = blinker.blink;
+    let ol, orr;
+    if (blinkF == null) {
+      ol = clamp(openL.step(), 0.04, 1.3);
+      orr = clamp(openR.step(), 0.04, 1.3);
+    } else {
+      ol = clamp((b ? b.baseL : openL.target) * blinkF, 0.04, 1.4);
+      orr = clamp((b ? b.baseR : openR.target) * blinkF, 0.04, 1.4);
+      openL.value = ol; openR.value = orr;
+    }
+    const ps = pupilScale.step(), sy = shiftY.step();
+    tilt.step();
+    const ew = 1 - gazeProximity;
+    const drx = (Math.sin(t * 0.83) * 0.5 + Math.sin(t * 1.71) * 0.28) * ew;
+    const dry = (Math.cos(t * 0.71) * 0.42 + Math.cos(t * 1.33) * 0.22) * ew;
+    const gx = clamp(gazeX.value, -12, 12) * ew + followX.step() + drx;
+    const gy = clamp(gazeY.value, -12, 12) * ew + followY.step() + dry;
+    const ryL = EYE_OPEN_RY * ol, ryR = EYE_OPEN_RY * orr;
+    const maxY = Math.max(2, Math.min(ryL, ryR) - 17);
+    const px = clamp(gx, -C.EYE_PUPIL_MAX_X, C.EYE_PUPIL_MAX_X);
+    const py = clamp(gy, -maxY, maxY);
+
+    renderEyeGeometry(eL, eR, { ol, orr, ps, sy, px, py, blinkF });
+    const art = bakedEyeFor(currentExpr, now);
+    if (!renderEyeArt(eL, eR, orbWrap, art, px) && orbWrap.dataset.eyeart) {
+      delete orbWrap.dataset.eyeart;
+    }
     // cards
     cards.forEach(c=>{ const s=c._bugbotSpring; if(s) c.style.transform=`translate3d(${s.tx.step().toFixed(2)}px,${s.ty.step().toFixed(2)}px,0) rotateX(${s.rx.step().toFixed(2)}deg) rotateY(${s.ry.step().toFixed(2)}deg)`; });
     stepParticles();
@@ -399,5 +403,38 @@
   }
   requestAnimationFrame(frame);
 
-  window.__bugbotFx = { celebrate, confetti: confettiBurst, expressionCount: Object.keys(EXPR).length };
+  /* 场景化表情：按语义名触发表情，保证"什么场景出什么表情" */
+  function emote(sceneName, hold) {
+    const name = resolveSceneExpression(sceneName);
+    if (!name) return false;
+    const h = Number.isFinite(hold) ? hold : (name === 'celebrate' ? CELEBRATE_MS + 400 : 2600);
+    if (name === 'celebrate') { celebrate(); return true; }
+    if (name === 'surprised' || name === 'blocked' || name === 'waking') setMood('happy');
+    // 睡眠/待机直接进对应情绪机状态
+    if (name === 'sleeping') { setMood('sleeping'); }
+    playExpression(name, h);
+    sceneLockUntil = performance.now() + h;
+    markInteraction();
+    return true;
+  }
+
+  /* 球体颜色切换：白球 ↔ 黑球（符号颜色随球体反转） */
+  function setBallColor(dark) {
+    if (!orbWrap) return;
+    window.__ballDark = !!dark;
+    if (dark) orbWrap.dataset.ball = 'dark'; else delete orbWrap.dataset.ball;
+    // 菜单里的 White / Black 高亮同步（中英统一写法）
+    $$('.color-switch__btn').forEach((b) => {
+      const on = (b.dataset.color === 'dark') === !!dark;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  window.__bugbotFx = {
+    celebrate, poke, dizzy: () => { if (!isLocked()) enterDizzy(performance.now()); },
+    confetti: confettiBurst, expression: playExpression,
+    emote, scenes: Object.keys(SCENE_EXPR), expressionCount: Object.keys(EXPR).length,
+    setBallColor, getBallColor: () => (orbWrap && orbWrap.dataset.ball === 'dark') ? 'dark' : 'light'
+  };
 })();

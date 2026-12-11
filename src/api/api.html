@@ -8,35 +8,38 @@
 <body>
   <div class="panel">
     <div class="bar">
-      <span class="dots"><i></i><i></i><i></i></span>
-      <span class="url">bugbot.local / settings / api</span>
-      <button class="minimize" id="minimize" type="button" title="—">−</button>
-      <button class="close" id="close" type="button" title="×">×</button>
+      <span class="url" id="urlLabel">bugbot.local / settings / api</span>
     </div>
     <div class="content">
       <div class="icon">⚿</div>
       <h1 id="title">插入 API</h1>
-      <p class="sub" id="sub">支持任何 OpenAI 兼容接口</p>
-
-      <label id="lblBase">接口地址 Base URL</label>
-      <input id="baseUrl" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off" />
+      <p class="sub" id="sub">粘贴你的 API Key，自动识别模型</p>
 
       <label id="lblKey">API Key</label>
-      <input id="key" type="password" placeholder="sk-..." autocomplete="off" />
+      <textarea id="key" rows="3" placeholder="粘贴 sk-... 开头的密钥" autocomplete="off" spellcheck="false"></textarea>
 
-      <label id="lblModel">模型名称</label>
-      <input id="model" type="text" placeholder="deepseek-chat" autocomplete="off" />
-
-      <p class="note" id="note">只保存在本机，不会上传到任何服务器</p>
+      <div class="detected" id="detected" hidden>
+        <span class="detected__dot"></span>
+        <span id="detectedText">已识别</span>
+      </div>
 
       <button class="btn" id="save" type="button">
         <span id="saveText">保存</span> <span class="arrow">→</span>
       </button>
-      <button class="link" id="skip" type="button"><span id="skipText">暂不填写</span></button>
 
+      <details class="advanced" id="advanced">
+        <summary id="advancedTitle">手动调整接口与模型</summary>
+        <label id="lblBase">接口地址 Base URL</label>
+        <input id="baseUrl" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false" />
+        <label id="lblModel">模型名称</label>
+        <input id="model" type="text" placeholder="deepseek-chat" autocomplete="off" spellcheck="false" />
+      </details>
+
+      <p class="note" id="note">密钥加密保存在本机钥匙串，不会上传</p>
       <div class="toast" id="toast"></div>
     </div>
   </div>
+  <script src="api-profiles.js"></script>
   <script src="api.js"></script>
 </body>
 </html>

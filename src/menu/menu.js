@@ -18,4 +18,27 @@
   document.getElementById('api').addEventListener('click', () => api.invoke('menu:api'));
   document.getElementById('chat').addEventListener('click', () => api.invoke('menu:chat'));
   document.getElementById('quit').addEventListener('click', () => api.invoke('menu:quit'));
+
+  /* 球体颜色：中英统一写 White / Black，点击后菜单保持打开 */
+  const colorButtons = Array.from(document.querySelectorAll('.color-switch__btn'));
+  function syncColor(dark) {
+    colorButtons.forEach((btn) => {
+      const on = (btn.dataset.color === 'dark') === !!dark;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  colorButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dark = btn.dataset.color === 'dark';
+      syncColor(dark);
+      api.invoke('menu:ball-color', { dark });
+    });
+  });
+  api.on('menu:ball-color', (data) => {
+    syncColor((data && typeof data === 'object') ? !!data.dark : !!data);
+  });
+  Promise.resolve(api.invoke('settings:get'))
+    .then((settings) => syncColor(settings && settings.ballColor === 'dark'))
+    .catch(() => {});
 })();

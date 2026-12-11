@@ -80,6 +80,4 @@
     if (saved && saved.ok) toastMsg(T.saved);
     else if (saved && saved.blocked) toastMsg(T.blocked);
   });
-
-  document.getElementById('close').addEventListener('click', () => api.invoke('win:close'));
 })();

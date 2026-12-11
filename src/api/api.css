@@ -13,22 +13,14 @@ body { -webkit-user-select: none; user-select: none; font-family: -apple-system,
 }
 
 .bar {
-  height: 38px; flex-shrink: 0;
-  display: flex; align-items: center; gap: 10px;
-  padding: 0 12px;
+  height: 44px; flex-shrink: 0;
+  display: flex; align-items: center;
+  padding: 0 16px 0 84px; /* 左侧留出 macOS 原生红黄绿按钮空间 */
   background: #f7f9fc;
   border-bottom: 1px solid #eef1f6;
+  -webkit-app-region: drag; /* 桌面端整个标题栏可拖动 */
 }
-.dots { display: flex; gap: 6px; }
-.dots i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
-.dots i:nth-child(2) { background: #febc2e; }
-.dots i:nth-child(3) { background: #28c840; }
 .url { flex: 1; font-size: 11px; color: #99a2b3; }
-.minimize, .close {
-  width: 20px; height: 20px; border: none; border-radius: 6px;
-  background: transparent; color: #8b94a6; font-size: 15px; cursor: pointer;
-}
-.minimize:hover, .close:hover { background: #e8ecf3; }
 
 .content { padding: 22px 26px 20px; overflow-y: auto; }
 .icon {
@@ -49,7 +41,32 @@ input {
   background: #fbfcfe;
 }
 input:focus { border-color: #8fa4c8; box-shadow: 0 0 0 3px rgba(143,164,200,0.18); }
-input::placeholder { color: #b7bfcd; }
+input::placeholder, textarea::placeholder { color: #b7bfcd; }
+
+textarea {
+  width: 100%; min-height: 72px; padding: 10px 12px; resize: vertical;
+  border: 1px solid #dbe2ee; border-radius: 10px;
+  font-size: 13px; line-height: 1.5; color: #1f2736; outline: none;
+  background: #fbfcfe; font-family: -apple-system, "PingFang SC", sans-serif;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+textarea:focus { border-color: #8fa4c8; box-shadow: 0 0 0 3px rgba(143,164,200,0.18); }
+
+.detected {
+  display: flex; align-items: center; gap: 7px; margin-top: 12px;
+  padding: 9px 12px; border-radius: 10px;
+  background: #eef8f2; color: #2e9e6b; font-size: 12px; font-weight: 600;
+}
+.detected__dot { width: 7px; height: 7px; border-radius: 50%; background: #2e9e6b; flex-shrink: 0; }
+.detected--unknown { background: #fdf4e8; color: #b8862f; }
+.detected--unknown .detected__dot { background: #b8862f; }
+
+.advanced { margin-top: 14px; border-top: 1px solid #eef1f6; padding-top: 10px; }
+.advanced summary { cursor: pointer; font-size: 12px; color: #8b94a6; list-style: none; }
+.advanced summary::-webkit-details-marker { display: none; }
+.advanced summary::before { content: '▸ '; }
+.advanced[open] summary::before { content: '▾ '; }
+.advanced label { margin-top: 12px; }
 
 .note { font-size: 11px; color: #9aa3b4; margin: 12px 0 0; line-height: 1.5; }
 

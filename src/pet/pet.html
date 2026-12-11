@@ -9,28 +9,18 @@
   <!-- SVG 滤镜定义：液态玻璃的折射、扰动与镜面高光全部由 SVG 完成（逐字照搬 presentation-xjtlu02） -->
   <svg class="svg-defs" aria-hidden="true" focusable="false">
     <defs>
-      <filter id="liquid-glass" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.0055 0.011" numOctaves="2" seed="8" result="noise">
-          <animate attributeName="baseFrequency" dur="16s" values="0.0055 0.011;0.008 0.007;0.0055 0.011" repeatCount="indefinite" />
-        </feTurbulence>
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="16" xChannelSelector="R" yChannelSelector="G" result="warp" />
-        <feGaussianBlur in="warp" stdDeviation="0.35" result="soft" />
-        <feSpecularLighting in="soft" surfaceScale="7" specularConstant="0.85" specularExponent="24" lighting-color="#ffffff" result="spec">
-          <fePointLight id="glass-light" x="180" y="80" z="180" />
-        </feSpecularLighting>
-        <feComposite in="spec" in2="soft" operator="in" result="specMask" />
-        <feBlend in="soft" in2="specMask" mode="screen" />
-      </filter>
-
+      <!-- 液态质感只作用于球体内部：置换后的像素必须裁回原始圆形 alpha，
+           否则噪声会把轮廓推出/拉进，形成截图里看到的边缘毛刺。 -->
       <filter id="liquid-orb" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
         <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="n" />
         <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feComposite in="d" in2="SourceAlpha" operator="in" result="dSmooth" />
         <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="alphaBlur" />
         <feSpecularLighting in="alphaBlur" surfaceScale="16" specularConstant="1.05" specularExponent="30" lighting-color="#ffffff" result="orbSpec">
           <fePointLight id="orb-light" x="140" y="70" z="210" />
         </feSpecularLighting>
-        <feComposite in="orbSpec" in2="d" operator="in" result="orbSpecMask" />
-        <feBlend in="d" in2="orbSpecMask" mode="screen" />
+        <feComposite in="orbSpec" in2="SourceAlpha" operator="in" result="orbSpecMask" />
+        <feBlend in="dSmooth" in2="orbSpecMask" mode="screen" />
       </filter>
 
       <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">
@@ -38,6 +28,12 @@
         <stop offset="42%" stop-color="#f4f6fb" stop-opacity="0.96" />
         <stop offset="72%" stop-color="#dfe5f0" stop-opacity="0.7" />
         <stop offset="100%" stop-color="#c9d2e2" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="orb-body-dark" cx="32%" cy="26%" r="78%">
+        <stop offset="0%" stop-color="#3b4356" />
+        <stop offset="42%" stop-color="#232a3a" stop-opacity="0.98" />
+        <stop offset="72%" stop-color="#141a28" stop-opacity="0.85" />
+        <stop offset="100%" stop-color="#0a0d16" stop-opacity="0" />
       </radialGradient>
       <!-- 大黑眼睛：深墨渐变，白色瞳孔在里面 -->
       <radialGradient id="eye-fill" cx="42%" cy="30%" r="76%">
@@ -47,6 +43,8 @@
       </radialGradient>
       <clipPath id="eye-clip-l"><ellipse id="eye-clip-ell-l" cx="158" cy="170" rx="30" ry="38" /></clipPath>
       <clipPath id="eye-clip-r"><ellipse id="eye-clip-ell-r" cx="262" cy="170" rx="30" ry="38" /></clipPath>
+      <clipPath id="eye-art-clip-l"><path id="eye-art-clippath-l" /></clipPath>
+      <clipPath id="eye-art-clip-r"><path id="eye-art-clippath-r" /></clipPath>
     </defs>
   </svg>
 
@@ -64,6 +62,8 @@
               </g>
             </g>
             <ellipse class="eye-rim" id="eye-rim-l" cx="158" cy="170" rx="30" ry="38" />
+            <path class="eye-art" id="eye-art-l" fill="url(#eye-fill)" />
+            <g class="art-pupil-group" clip-path="url(#eye-art-clip-l)"><rect class="art-pupil" id="art-pupil-l" x="150" y="148" width="13" height="30" rx="6.5" /></g>
           </g>
         </g>
         <g class="eye eye-r">
@@ -75,16 +75,20 @@
               </g>
             </g>
             <ellipse class="eye-rim" id="eye-rim-r" cx="262" cy="170" rx="30" ry="38" />
+            <path class="eye-art" id="eye-art-r" fill="url(#eye-fill)" />
+            <g class="art-pupil-group" clip-path="url(#eye-art-clip-r)"><rect class="art-pupil" id="art-pupil-r" x="254" y="148" width="13" height="30" rx="6.5" /></g>
           </g>
         </g>
       </g>
-      <!-- 头晕：头顶金黄星星转圈 -->
-      <g class="dizzy-stars" id="dizzy-stars" aria-hidden="true">
-        <g class="star-orbit" id="star-orbit">
-          <g class="star" transform="translate(184 37) scale(0.9)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
-          <g class="star" transform="translate(210 22) scale(1.15)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
-          <g class="star" transform="translate(236 37) scale(0.9)"><path d="M0 -12 C1.6 -3 3 -1.6 12 0 C3 1.6 1.6 3 0 12 C-1.6 3 -3 1.6 -12 0 C-3 -1.6 -1.6 -3 0 -12 Z" /></g>
-        </g>
+      <!-- 表情装饰层（逐帧学习 grokbot.yin.wiki）：装饰态隐藏球体只留符号，符号色随球色反转 -->
+      <g class="fx-layer" id="fxLayer" aria-hidden="true">
+        <g class="fx-dots" id="fxDots"><circle cx="182" cy="210" r="9"/><circle cx="210" cy="210" r="9"/><circle cx="238" cy="210" r="9"/></g>
+        <g class="fx-radar" id="fxRadar"><circle cx="210" cy="210" r="44"/><circle cx="210" cy="210" r="26"/><circle cx="210" cy="210" r="10" class="fx-radar-core"/></g>
+        <g class="fx-bang" id="fxBang"><rect x="203" y="156" width="14" height="52" rx="7"/><circle cx="210" cy="222" r="8"/></g>
+        <g class="fx-wave" id="fxWave"><path d="M176 210 q11 -18 22 0 q11 -18 22 0 q11 -18 22 0"/></g>
+        <g class="fx-progress" id="fxProgress"><circle class="fx-progress-track" cx="210" cy="210" r="46"/><circle class="fx-progress-arc" cx="210" cy="210" r="46"/></g>
+        <g class="fx-upload" id="fxUpload"><circle cx="182" cy="232" r="8"/><circle cx="210" cy="210" r="8"/><circle cx="238" cy="188" r="8"/></g>
+        <g class="fx-blank" id="fxBlank"><circle cx="210" cy="210" r="158" fill="#0a0d16"/></g>
       </g>
     </svg>
     <!-- 庆祝时的真 3D 球：Canvas 球面投影渲染 -->
@@ -96,6 +100,8 @@
     </svg>
   </div>
 
+  <script src="grok-eyes.js"></script>
+  <script src="../shared/bugbot-core.js"></script>
   <script src="pet.js"></script>
 </body>
 </html>

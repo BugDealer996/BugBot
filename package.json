@@ -6,9 +6,20 @@
   "author": "BugDealer996",
   "license": "MIT",
   "scripts": {
+    "sync:core": "node scripts/sync-core.js",
+    "build:voice": "bash native/build-voice.sh",
+    "test": "node scripts/test-all.js",
+    "test:unit": "node scripts/test-refactor.js unit",
+    "test:integration": "node scripts/test-refactor.js integration",
+    "test:regression": "node scripts/test-refactor.js regression",
+    "test:delivery": "node scripts/test-delivery.js",
+    "prestart": "npm run sync:core",
     "start": "electron .",
+    "prepack:mac": "npm run sync:core && npm run build:voice",
     "pack:mac": "electron-builder --mac --dir",
-    "build:mac": "electron-builder --mac --dmg",
+    "prebuild:mac": "npm run sync:core && npm run build:voice",
+    "build:mac": "electron-builder --mac",
+    "prebuild:win": "npm run sync:core",
     "build:win": "electron-builder --win --x64"
   },
   "devDependencies": {
@@ -25,7 +36,13 @@
       "main.js",
       "preload.js",
       "assets/**/*",
-      "src/**/*"
+      "src/**/*",
+      "native/BugBotVoice.app/**/*",
+      "native/PDFExtract"
+    ],
+    "asarUnpack": [
+      "native/BugBotVoice.app/**/*",
+      "native/PDFExtract"
     ],
     "mac": {
       "icon": "assets/icons/bugbot.icns",
@@ -33,7 +50,12 @@
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.utilities"
+      "category": "public.app-category.utilities",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "BugBot 需要麦克风权限，才能通过「嘿 BB」语音唤醒并执行你的语音指令。音频只在本机离线识别，不会上传。",
+        "NSSpeechRecognitionUsageDescription": "BugBot 需要语音识别权限，才能把你说的中文/英文指令转成文字。全程使用 macOS 离线识别，音频不联网、不上传。",
+        "NSAppleEventsUsageDescription": "BugBot 需要你允许一次「控制 Microsoft Outlook」，才能直接读取你已登录邮箱的邮件并帮你起草回复。只读邮件，不发邮件、不存密码。"
+      }
     },
     "win": {
       "icon": "assets/icons/bugbot-dark-256.png"

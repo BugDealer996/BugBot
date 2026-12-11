@@ -114,7 +114,7 @@
         const apiCfg = data.api || {};
         return [{
           language: data.language || 'zh',
-          apiConfigured: !!(apiCfg.baseUrl && apiCfg.key),
+          apiConfigured: !!(apiCfg.baseUrl && (apiCfg.keyEnc || apiCfg.key)),
           apiBaseUrl: apiCfg.baseUrl || '',
           apiModel: apiCfg.model || ''
           // 注意：apiCfg.key 绝不写入导出

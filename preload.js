@@ -7,7 +7,10 @@ contextBridge.exposeInMainWorld('bugbot', {
   platform: process.platform,
 
   // 一次性调用主进程
-  invoke: (channel, payload) => ipcRenderer.invoke(channel, payload),
+  invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
+
+  // 单向发送（拖拽高频场景用，不等待返回，避免 IPC 往返掉帧）
+  send: (channel, payload) => ipcRenderer.send(channel, payload),
 
   // 订阅主进程推送，返回取消订阅函数
   on: (channel, callback) => {
@@ -24,7 +27,14 @@ contextBridge.exposeInMainWorld('bugbot', {
 
   // 打开文件选择框（返回文本内容）
   pickTextFile: () => ipcRenderer.invoke('file:pick-text'),
+  pickAttachFile: () => ipcRenderer.invoke('file:pick-attach'),
 
   // 保存二进制内容到用户选定位置（DupGuard 在主进程处理）
-  saveFile: (payload) => ipcRenderer.invoke('file:save', payload)
+  saveFile: (payload) => ipcRenderer.invoke('file:save', payload),
+
+  // 语音唤醒
+  voiceWake: (on) => ipcRenderer.invoke('voice:wake', on),
+  voiceStatus: () => ipcRenderer.invoke('voice:status'),
+  voiceOnce: () => ipcRenderer.send('voice:once'),
+  voiceOpenSettings: () => ipcRenderer.invoke('voice:open-settings')
 });

@@ -9,16 +9,12 @@ body { -webkit-user-select: none; user-select: none; font-family: -apple-system,
   display: flex; flex-direction: column;
 }
 .bar {
-  height: 38px; flex-shrink: 0; display: flex; align-items: center; gap: 10px;
-  padding: 0 12px; background: #f7f9fc; border-bottom: 1px solid #eef1f6;
+  height: 44px; flex-shrink: 0; display: flex; align-items: center;
+  padding: 0 16px 0 84px; /* 左侧留出 macOS 原生红黄绿按钮空间 */
+  background: #f7f9fc; border-bottom: 1px solid #eef1f6;
+  -webkit-app-region: drag; /* 桌面端整个标题栏可拖动 */
 }
-.dots { display: flex; gap: 6px; }
-.dots i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
-.dots i:nth-child(2) { background: #febc2e; }
-.dots i:nth-child(3) { background: #28c840; }
 .url { flex: 1; font-size: 11px; color: #99a2b3; }
-.close { width: 22px; height: 22px; border: none; border-radius: 6px; background: transparent; color: #8b94a6; font-size: 16px; cursor: pointer; }
-.close:hover { background: #e8ecf3; }
 
 .head { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
 .head .icon { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(145deg,#f0f3fa,#dfe6f3); display: flex; align-items: center; justify-content: center; font-size: 19px; color: #4a5670; }
@@ -32,4 +28,12 @@ webview { width: 100%; height: 100%; display: block; }
 .spinner { width: 26px; height: 26px; border: 3px solid #e3e8f0; border-top-color: #6b7a99; border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.foot { flex-shrink: 0; padding: 11px 20px 14px; font-size: 10px; color: #a2abbb; text-align: center; }
+.foot { flex-shrink: 0; padding: 10px 20px 13px; text-align: center; }
+.open-browser {
+  width: 100%; height: 36px; margin-bottom: 8px;
+  border: 1px solid #dbe2ee; border-radius: 10px; background: #f7f9fc;
+  color: #3a4763; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.open-browser:hover { background: #eef2fa; border-color: #b9c6de; }
+.foot #note { font-size: 10px; color: #a2abbb; }

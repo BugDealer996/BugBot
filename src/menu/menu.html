@@ -23,6 +23,14 @@
     <button class="item quit" id="quit" type="button">
       <span class="ico">⏻</span><span class="label" data-key="quit">退出</span><span class="arrow">›</span>
     </button>
+    <div class="color-switch" role="group" aria-label="BugBot ball color">
+      <button class="color-switch__btn" id="colorLight" type="button" data-color="light" aria-pressed="true">
+        <span class="swatch swatch--light"></span><span>White</span>
+      </button>
+      <button class="color-switch__btn" id="colorDark" type="button" data-color="dark" aria-pressed="false">
+        <span class="swatch swatch--dark"></span><span>Black</span>
+      </button>
+    </div>
     <div class="hint" id="hint">左键点击小机器人唤出菜单</div>
   </div>
   <script src="menu.js"></script>
