@@ -2,13 +2,11 @@
 html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
 body { -webkit-user-select: none; user-select: none; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
 
+/* 圆角/阴影由 macOS 原生窗口绘制，内容铺满即可，避免双层边框错位产生毛刺 */
 .panel {
   width: 100%; height: 100%;
   background: #ffffff;
-  border: 1px solid #e3e8f0;
-  border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 18px 50px rgba(27,34,48,0.22);
   display: flex; flex-direction: column;
 }
 

@@ -9,7 +9,7 @@
       title: '插入 API', sub: '粘贴你的 API Key，自动识别模型',
       key: 'API Key', keyPh: '粘贴 sk-... 开头的密钥',
       detected: (n) => '已识别：' + n, unknown: '未识别，请在下方手动填写接口与模型',
-      note: '密钥加密保存在本机钥匙串，不会上传',
+      note: '密钥加密保存在本机钥匙串，不会上传。想让 BugBot 看图，请填一个支持视觉的模型（如阿里云百炼 qwen 视觉版 / OpenAI gpt-4o 等），普通文本模型看不了图。',
       advanced: '手动调整接口与模型', base: '接口地址 Base URL', model: '模型名称',
       save: '保存', needKey: '请先粘贴 API Key',
       saved: (n) => '已保存 · ' + n, skipped: '已跳过'
@@ -18,7 +18,7 @@
       title: 'Insert API', sub: 'Paste your API Key — the model is detected automatically',
       key: 'API Key', keyPh: 'Paste a key starting with sk-...',
       detected: (n) => 'Detected: ' + n, unknown: 'Not detected — fill in the endpoint and model below',
-      note: 'Encrypted in the local keychain, never uploaded',
+      note: 'Encrypted in the local keychain, never uploaded. To let BugBot see images, use a vision-capable model (e.g. Alibaba Cloud qwen vision / OpenAI gpt-4o); text-only models cannot see images.',
       advanced: 'Adjust endpoint & model manually', base: 'Base URL', model: 'Model name',
       save: 'Save', needKey: 'Paste your API Key first',
       saved: (n) => 'Saved · ' + n, skipped: 'Skipped'

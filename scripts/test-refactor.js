@@ -8,6 +8,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const http = require('node:http');
 const vm = require('node:vm');
 const puppeteer = require('puppeteer-core');
@@ -66,6 +67,124 @@ async function unitTests() {
       v.forEach((n) => assert.equal(typeof n, 'number'));
     }
     assert.ok(Object.isFrozen(C.EXPR) && Object.isFrozen(C.SCENE_EXPR));
+  });
+
+  await check('单元', '行为理解：白名单表情均可被桌宠现有表情系统解析', () => {
+    const B = require(path.join(ROOT, 'src/agent/behavior'));
+    const { BugBotCore: C } = loadBrowserScript('src/shared/bugbot-core.js');
+    assert.ok(B.ALLOWED.length >= 30, '白名单过小');
+    for (const name of B.ALLOWED) {
+      assert.ok(C.EXPR[name] || C.SCENE_EXPR[name], '白名单表情无对应素材：' + name);
+      assert.ok(C.resolveSceneExpression(name), '无法解析：' + name);
+    }
+    assert.strictEqual(new Set(B.ALLOWED).size, B.ALLOWED.length, '白名单有重复');
+  });
+
+  await check('单元', '行为理解：规则映射 / 提示词 / 输出解析', () => {
+    const B = require(path.join(ROOT, 'src/agent/behavior'));
+    assert.strictEqual(B.appProfile('Visual Studio Code').category, 'coding');
+    assert.strictEqual(B.appProfile('Microsoft Word').expr, 'writing');
+    assert.strictEqual(B.appProfile('腾讯会议').expr, 'listening');
+    assert.strictEqual(B.appProfile('Safari').category, 'browse');
+    assert.strictEqual(B.ruleExpression({ category: 'coding', app: 'VS Code' }), 'focused');
+    assert.strictEqual(B.ruleExpression({ message: '终于搞定了' }), 'celebrate');
+    assert.strictEqual(B.ruleExpression({ message: '快点啊来不及了' }), 'alerting');
+    assert.strictEqual(B.ruleExpression({ idle: true }), 'drowsy');
+    assert.strictEqual(B.parseExpression('happy'), 'happy');
+    assert.strictEqual(B.parseExpression('表情：coding'), 'coding');
+    assert.strictEqual(B.parseExpression('我觉得应该 focused 才对'), 'focused');
+    assert.strictEqual(B.parseExpression('Banana'), null, '非白名单词不应解析');
+    assert.strictEqual(B.parseExpression(''), null);
+    const prompt = B.buildPrompt({ app: 'VS Code', message: '帮我写代码', hour: 23 });
+    assert.ok(prompt.includes('深夜'), '夜间时段未识别');
+    assert.ok(prompt.includes('只输出一个英文代号'), '缺少输出约束');
+  });
+
+  await check('单元', '行为理解：关键节点唤醒模型 / 去重 / 沙盒降级 / 失败静默', async () => {
+    const B = require(path.join(ROOT, 'src/agent/behavior'));
+    let now = 1000000;
+    let modelCalls = 0;
+    const sent = [];
+    const make = (opts) => B.createBehavior(Object.assign({
+      now: () => now,
+      minInterval: 30000,
+      callModel: async () => { modelCalls++; return 'curious'; },
+      getTitle: async () => 'MainWindow — VS Code',
+      sendToPet: (p) => sent.push(p),
+      isEnabled: () => true,
+      sandbox: () => false
+    }, opts || {}));
+
+    const b = make();
+    // 应用变化是关键节点：唤醒模型 → curious
+    let r = await b.onAppChange('Visual Studio Code');
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.source, 'model');
+    assert.strictEqual(r.expression, 'curious');
+    assert.strictEqual(modelCalls, 1);
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].scene, 'curious');
+
+    // 同一应用重复检测：不构成关键节点，直接跳过（主进程轮询不会重复触发）
+    r = await b.onAppChange('Visual Studio Code');
+    assert.strictEqual(r.reason, 'not-key-node');
+    assert.strictEqual(modelCalls, 1);
+
+    // 短时间内切到同类应用（VS Code → Sublime，均属 coding）：指纹去重 → 不重复唤醒模型
+    r = await b.onAppChange('Sublime Text');
+    assert.strictEqual(r.reason, 'dedup');
+    assert.strictEqual(modelCalls, 1, '去重未生效，模型被重复唤醒');
+
+    // 对话语义节点：只用轻量规则，不唤醒模型（避免与 Agent 争抢引擎）
+    now += 31000;
+    modelCalls = 0;
+    r = await b.observe({ message: '终于搞定了' });
+    assert.strictEqual(r.expression, 'celebrate');
+    assert.strictEqual(modelCalls, 0, '对话语义不应唤醒本地模型');
+    assert.strictEqual(r.source, 'rule');
+
+    // 沙盒开启：应用变化只走规则，绝不唤醒模型，也绝不读取其他软件的窗口标题
+    let sandboxTitleReads = 0;
+    const sb = make({ sandbox: () => true, getTitle: async () => { sandboxTitleReads++; return 'secret — Other App'; } });
+    modelCalls = 0;
+    r = await sb.onAppChange('Visual Studio Code');
+    assert.strictEqual(r.source, 'rule');
+    assert.strictEqual(modelCalls, 0, '沙盒下不应唤醒本地模型');
+    assert.strictEqual(sandboxTitleReads, 0, '沙盒下不应启动标题 helper 读取其他软件窗口');
+
+    // 模型抛错：静默退回规则，且不抛出
+    const fail = make({ callModel: async () => { throw new Error('engine busy'); } });
+    r = await fail.onAppChange('Microsoft Word');
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.source, 'rule');
+    assert.ok(B.ALLOWED.includes(r.expression));
+
+    // 关闭开关：任何信号都不处理，且 onAppChange 连标题 helper 都不启动
+    let titleReads = 0;
+    const off = make({ isEnabled: () => false, getTitle: async () => { titleReads++; return 'x'; } });
+    r = await off.onAppChange('VS Code');
+    assert.strictEqual(r.reason, 'disabled');
+    assert.strictEqual(titleReads, 0, '关闭后不应读取窗口标题');
+  });
+
+  await check('单元', '行为理解：开关文件读写（默认开启，可关闭）', () => {
+    const B = require(path.join(ROOT, 'src/agent/behavior'));
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bugbot-behavior-'));
+    const saved = process.env.BUGBOT_BEHAVIOR;
+    delete process.env.BUGBOT_BEHAVIOR;
+    try {
+      assert.strictEqual(B.isEnabled(tmp), true, '默认应开启');
+      B.setEnabled(tmp, false);
+      assert.strictEqual(B.isEnabled(tmp), false, '关闭未生效');
+      B.setEnabled(tmp, true);
+      assert.strictEqual(B.isEnabled(tmp), true, '开启未生效');
+      process.env.BUGBOT_BEHAVIOR = 'off';
+      assert.strictEqual(B.isEnabled(tmp), false, '环境变量强制关闭未生效');
+    } finally {
+      if (saved === undefined) delete process.env.BUGBOT_BEHAVIOR;
+      else process.env.BUGBOT_BEHAVIOR = saved;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   await check('单元', '表情池互斥：闲时不混入工作态', () => {
@@ -456,13 +575,20 @@ async function unitTests() {
 
     const E = require(path.join(ROOT, 'src/agent/executor.js'));
     const url = E.mailtoUrl({ to: 'zhw001128@gmail.com', subject: 'Meeting', body: 'Hi,\nLet us meet.' });
-    assert.ok(url.startsWith('mailto:zhw001128%40gmail.com?'), '收件人应 URL 编码');
+    assert.ok(url.startsWith('mailto:zhw001128@gmail.com?'), '收件人应保留原始 @，不能编成 %40（新版 Outlook 识别不稳）');
+    assert.ok(!url.includes('%40'), 'mailto 收件人不应出现 %40');
     assert.ok(url.includes('subject=Meeting'), '缺主题');
     const decoded = decodeURIComponent(url);
     assert.ok(decoded.includes('Zihan Wang'), '缺默认落款');
     assert.ok(decoded.includes('\r\n'), '换行应归一为 CRLF');
     const noSig = decodeURIComponent(E.mailtoUrl({ to: 'a@b.com', body: 'x', signature: '' }));
     assert.ok(!noSig.includes('Zihan Wang'), '显式空落款应生效');
+    const execSrc = read('src/agent/executor.js');
+    const composeBlock = execSrc.slice(execSrc.indexOf('async function emailCompose'), execSrc.indexOf('async function systemInfo'));
+    assert.ok(/'\-a', OUTLOOK_APP/.test(composeBlock), '必须用 -a 明确指定 Outlook 桌面版');
+    assert.ok(/\['\-a', OUTLOOK_APP\], 5000/.test(composeBlock), '打开草稿后必须再激活一次 Outlook 置顶');
+    assert.ok(!/runCmd\('\/usr\/bin\/open', \[url\]/.test(composeBlock), '禁止裸 open（会落到 Apple 邮件）');
+    assert.ok(!/openExternal\(url\)/.test(composeBlock), '禁止 openExternal 把草稿交给系统默认邮件处理器');
 
     const ow = E.outlookComposeUrl({ to: 'Yibo.Xu26@student.xjtlu.edu.cn', subject: 'Meeting', body: 'Hi Yibo,\nLet us meet.' });
     assert.ok(ow.startsWith('https://outlook.office.com/mail/deeplink/compose?'), '默认应走 Outlook 网页版');
@@ -485,6 +611,32 @@ async function unitTests() {
     assert.ok(parsed.body.includes('Dear Yibo') && parsed.body.includes('Let us meet'), '正文应取引用块');
     assert.ok(!parsed.body.includes('日期已锚定'), '旁白不应混进正文');
     assert.equal(Rr.parseEmailDraft('你好'), null, '普通回复不应被当成草稿');
+
+    // 宽松兜底：本地模型只回「好的我来发」也要能补起草，确保撰写窗弹出
+    const loose = Rr.parseEmailLoose('好的，我来帮你给 Yibo 发邮件', '发给 yibo.xu26 说明天下午开会');
+    assert.ok(loose && loose.to === 'Yibo.Xu26@student.xjtlu.edu.cn', '无结构回复也应解析出收件人');
+    assert.ok(loose && loose.body.length > 0, '宽松兜底应有正文');
+    assert.equal(Rr.parseEmailLoose('成绩不错', 'yibo.xu26 成绩怎么样'), null, '只提到人、无发信动作不应兜底');
+    assert.equal(Rr.parseEmailLoose('好的', '读一下 chenwei.li26 发来的邮件'), null, '读邮件不等于发邮件');
+  });
+
+  await check('单元', '写内容并保存成文件：document 模块 + write_report 强制要求 + 文字兜底', () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    const now = 'now';
+    assert.ok(R.selectModules('帮我写一份减肥计划，保存为PDF').includes('document'), '写计划存PDF 应命中 document 模块');
+    assert.ok(R.selectModules('写一份商业计划书导出成Word').includes('document'), '写报告导出Word 应命中 document');
+    assert.ok(!R.selectModules('你好呀').includes('document'), '普通闲聊不应命中 document');
+    assert.ok(R.selectModules('总结 AIP402TC 的学习内容').includes('learning'), '课程总结仍应走 learning');
+    const zh = R.systemPrompt('zh', now, '帮我写一份减肥计划，保存为PDF', false);
+    assert.ok(zh.includes('write_report'), '中文提示词应强制 write_report');
+    assert.ok(zh.includes('无法生成/保存'), '提示词应禁止声称无法生成');
+    const en = R.systemPrompt('en', now, 'write me a plan and save as PDF', false);
+    assert.ok(en.includes('write_report'), '英文提示词应强制 write_report');
+    assert.ok(R.isDocumentRequest('帮我写一份减肥计划，保存为PDF'), 'isDocumentRequest 应命中');
+    const rep = R.parseReportFromText('我无法生成PDF。\n\n# 12 周减肥计划\n\n一、目标：每周减0.5kg。二、饮食：热量缺口。', '帮我写一份减肥计划，保存为PDF');
+    assert.ok(rep && rep.format === 'pdf', '兜底应按用户要求选 pdf');
+    assert.ok(rep && rep.title === '减肥计划', '标题应清洗掉指令前缀: ' + (rep && rep.title));
+    assert.ok(rep && rep.content.includes('热量缺口'), '兜底应保留正文');
   });
 
   await check('单元', '列目录 + 批量发送：list_files 注册 / 中文目录解析 / 目录批量校验', () => {
@@ -539,16 +691,59 @@ async function unitTests() {
 
     const E = require(path.join(ROOT, 'src/agent/executor.js'));
     const b = E.musicSearchUrl({ artist: '巴赫', song: 'G弦上的咏叹调' });
-    assert.ok(b.url.startsWith('https://search.bilibili.com/all?keyword='), '浏览器应走哔哩哔哩搜索');
-    assert.ok(b.browserUrl && b.browserUrl.startsWith('https://search.bilibili.com/all?keyword='), 'Safari 降级页应指向哔哩哔哩');
-    assert.ok(b.url.includes(encodeURIComponent('巴赫 G弦上的咏叹调')), '应按人名+歌名搜索');
-    assert.ok(b.query.includes('巴赫'), '搜索词含人名');
+    assert.ok(b.url.startsWith('https://search.bilibili.com/all?keyword=') && b.url.includes('order=click'), '音乐主结果页应按播放量排序（order=click）');
+    assert.ok(b.rankedUrl && b.rankedUrl.includes('order=click'), '应返回按播放量排序链接');
+    assert.ok(b.allUrl && b.allUrl.startsWith('https://www.bing.com/search?q='), '应附全网搜索链接');
+    assert.ok(b.altUrl && b.altUrl.startsWith('https://music.163.com/#/search/m/?s='), '应附网易云曲库链接（不用 QQ 音乐）');
+    assert.ok(b.query.includes('巴赫') && b.query.includes('G弦上的咏叹调'), '应按人名+歌名搜索');
     const m = E.musicSearchUrl({ artist: '卡拉扬', target: 'music' });
     assert.ok(m.url.startsWith('https://music.apple.com/cn/search?term='), '音乐App应走 Apple Music');
-    assert.ok(m.browserUrl.startsWith('https://search.bilibili.com/all?keyword='), '音乐App失败降级的 Safari 页必须是免登录的哔哩哔哩');
-    assert.ok(m.url.includes(encodeURIComponent('卡拉扬 经典')), '无人名歌名默认应取经典');
+    assert.ok(m.url.includes(encodeURIComponent('卡拉扬')), '音乐App搜索词应含人名');
+    // 影视片源定位：按播放量排序 + 全网搜索
+    const v = E.musicSearchUrl({ kind: 'video', title: '西部世界' });
+    assert.equal(v.kind, 'video', '影视应识别为 video');
+    assert.ok(v.rankedUrl && v.rankedUrl.includes(encodeURIComponent('西部世界')) && v.rankedUrl.includes('order=click'), '影视应按播放量排序');
+    assert.ok(v.allUrl && v.allUrl.includes(encodeURIComponent('西部世界 在线观看')), '影视应附全网在线观看搜索');
     const def = E.musicSearchUrl({});
     assert.ok(def.query.includes('卡拉扬'), '默认艺术家为卡拉扬');
+  });
+
+  await check('单元', '媒体意图识别：想听/想看当前轮提取，杜绝跨轮串台', () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    assert.equal(typeof R.mediaIntentFromUserText, 'function', '缺媒体意图识别函数');
+    const music = R.mediaIntentFromUserText('我想听莫扎特的曲子');
+    assert.ok(music && music.kind === 'music' && music.artist === '莫扎特', '应识别音乐意图并提取人名');
+    const music2 = R.mediaIntentFromUserText('听巴赫的G弦上的咏叹调');
+    assert.ok(music2 && music2.artist === '巴赫', '应提取作曲家名');
+    const video = R.mediaIntentFromUserText('我想看西部世界');
+    assert.ok(video && video.kind === 'video' && video.title === '西部世界', '应识别影视意图并提取片名');
+    const video2 = R.mediaIntentFromUserText('放个纸牌屋');
+    assert.ok(video2 && video2.title === '纸牌屋', '应提取口语化片名');
+    const book = R.mediaIntentFromUserText('我想看《奥德赛》');
+    assert.ok(book && book.title === '奥德赛', '应提取书名号里的片名');
+    assert.equal(R.mediaIntentFromUserText('帮我写封邮件'), null, '非媒体意图不应误触发');
+    assert.equal(R.mediaIntentFromUserText('我想听音乐'), null, '泛词不应触发');
+  });
+
+  await check('单元', '媒体回执不信模型说谎：工具已打开却编"我无法播放"时恢复真实回执', async () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    const receipt = '已在 Safari 打开「莫扎特」在哔哩哔哩按播放量从高到低排序的结果页（这是 B 站资源，不是全网检索），其他平台只是入口链接、还没有打开。';
+    let turn = 0;
+    const result = await R.run({
+      messages: [{ role: 'user', content: '我要听莫扎特的曲子' }], lang: 'zh',
+      callModel: async () => {
+        turn++;
+        if (turn === 1) return { content: '', tool_calls: [
+          { id: 'm1', function: { name: 'play_music', arguments: '{"kind":"music","artist":"莫扎特"}' } }
+        ] };
+        return { content: '我无法直接播放音乐，也不能替你打开网页。请在网易云音乐、QQ音乐、Spotify 搜索"莫扎特"，按播放量排序…' };
+      },
+      executeTool: async () => ({ ok: true, url: 'https://search.bilibili.com/all?keyword=x&order=click', text: receipt })
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.steps.filter((s) => s.name === 'play_music').length, 1, '应真实调用一次 play_music');
+    assert.equal(result.reply, receipt, '最终答复应恢复工具真实回执，不能是模型编的"我无法播放"');
+    assert.ok(!/我无法|QQ音乐/.test(result.reply), '不应出现否认式假话或未打开的平台');
   });
 
   await check('单元', 'Learning Mall 工具：注册 / 参数提取 / 作业状态与剩余时间解析', () => {
@@ -636,6 +831,202 @@ async function unitTests() {
     assert.ok(big.text.includes('省略'), '压缩后应说明原文已省略');
     assert.deepEqual(R.digestResult('system_info', { ok: true, text: 'short' }), { ok: true, text: 'short' }, '短结果不应被改动');
     assert.deepEqual(R.selectModules('把下载里的文件发给 B9WMKF'), ['feed'], 'Feed 请求应只选 feed 模块');
+  });
+
+  await check('单元', '发文章给联系人：只走邮件模块，不追问收件码/不手动附加', () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    const picks = R.selectModules('把你刚刚写的文章发给yibo.xu26，问问他觉得文章如何');
+    assert.ok(picks.includes('email'), '给联系人发文章必须加载 email 模块');
+    assert.ok(!picks.includes('feed'), '给了联系人时不能再加载 feed 模块，否则模型会纠结收件码');
+    assert.equal(R.isEmailRequest('把你刚刚写的文章发给yibo.xu26'), true, '应识别为邮件请求');
+    assert.equal(R.isEmailRequest('把下载里的文件发给 B9WMKF'), false, '纯 Feed 不应误判为邮件');
+    const zh = R.systemPrompt('zh', 'now', '把文章发给yibo.xu26');
+    assert.ok(/不要反问/.test(zh) && /正文/.test(zh), '邮件提示词应禁止追问并要求内容进正文');
+    const en = R.systemPrompt('en', 'now', 'send the article to yibo.xu26');
+    assert.ok(/NEVER ask/.test(en) && /body/.test(en), '英文邮件提示词同样应禁止追问');
+    const reg = read('src/agent/tool-registry.js');
+    assert.ok(/文章\/文件【全文】直接写进 body/.test(reg), 'email_compose 描述应要求全文进正文');
+  });
+
+  await check('单元', '网页版附件：邮件正文生成 PDF 并自动挂到 Outlook 网页撰写窗', () => {
+    const exec = read('src/agent/executor.js');
+    assert.ok(/attachmentPdf/.test(exec), '邮件执行器未生成附件 PDF 路径');
+    assert.ok(/buildReport\.pdf\(fields\.full/.test(exec), '未把邮件全文生成 PDF');
+    assert.ok(/\['-R', target\]/.test(exec), '失败兜底未在 Finder 中选中 PDF（open -R）');
+    assert.ok(/outlookWebClient\.compose\(/.test(exec), '未调用 Outlook 网页版撰写');
+    assert.ok(/attachmentPath:\s*attachmentPdf/.test(exec), '未把 PDF 传给网页撰写窗');
+    assert.ok(/自动挂/.test(exec), '返回文案未说明自动挂载结果');
+    assert.ok(/attachmentPdf/.test(read('src/agent/runner.js')) === false, '提示词无需直接引用变量名');
+
+    const web = read('src/agent/outlook-web-client.js');
+    assert.ok(/DOM\.setFileInputFiles/.test(web), '网页客户端未用 CDP 设置附件');
+    assert.ok(/Page\.setInterceptFileChooserDialog/.test(web), '缺文件选择器拦截兜底');
+    assert.ok(/compose\(args/.test(web), '网页客户端缺撰写入口');
+
+    const zh = require(path.join(ROOT, 'src/agent/runner.js')).systemPrompt('zh', 'now', '把文章发给yibo.xu26');
+    assert.ok(/自动挂为附件/.test(zh), '中文提示词未说明自动挂载 PDF 附件');
+  });
+
+  await check('单元', '本地模型：端侧优先 / 内置 Qwen3 / 外部 API 静默兜底', async () => {
+    const LM = require(path.join(ROOT, 'src/agent/local-model'));
+    const LE = require(path.join(ROOT, 'src/agent/local-engine'));
+    assert.strictEqual(LE.DEFAULT_MODEL_NAME, 'Qwen3-14B-Q4_K_M.gguf', '内置模型文件名错误');
+    assert.strictEqual(LE.MODEL_ALIAS, 'bugbot-local', '内置模型别名错误');
+    const { EventEmitter } = require('events');
+    const fakeSpawn = (replies) => () => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stdin = { end() {
+        const payload = replies.shift() || {};
+        process.nextTick(() => { child.stdout.emit('data', JSON.stringify(payload)); child.emit('close', 0); });
+      } };
+      child.kill = () => {};
+      return child;
+    };
+    const noFetch = async () => { throw new Error('OFFLINE'); };
+    const fakeEngine = (reply) => {
+      const eng = {
+        calls: 0,
+        available: () => !!reply,
+        callModel: async () => { eng.calls++; return reply; },
+        stop: () => {}
+      };
+      return eng;
+    };
+
+    const fallback = LM.createLocalModel({
+      helperPath: '/fake',
+      spawn: fakeSpawn([{ ok: true, available: false, reason: 'deviceNotEligible' }]),
+      fetchImpl: noFetch,
+      localEngine: fakeEngine(null)
+    });
+    const r1 = await fallback.callModel([], [], async () => ({ content: 'cloud', tool_calls: [] }));
+    assert.strictEqual(r1.provider, 'external-api');
+    assert.strictEqual(r1.content, 'cloud');
+
+    const local = LM.createLocalModel({
+      helperPath: '/fake',
+      spawn: fakeSpawn([
+        { ok: true, available: true, reason: 'available' },
+        { ok: true, available: true, content: '本地答案', tool_calls: [{ id: 'c1', function: { name: 'system_info', arguments: '{}' } }] }
+      ]),
+      fetchImpl: noFetch,
+      localEngine: fakeEngine(null)
+    });
+    const r2 = await local.callModel([], [], async () => { throw new Error('SHOULD_NOT_FALLBACK'); });
+    assert.strictEqual(r2.provider, 'apple-ondevice');
+    assert.strictEqual(r2.content, '本地答案');
+    assert.strictEqual(r2.tool_calls[0].function.name, 'system_info');
+
+    let passedTools = null;
+    const engine = {
+      calls: 0,
+      available: () => true,
+      callModel: async (_messages, tools) => {
+        engine.calls++;
+        passedTools = tools;
+        return { content: '本地 Qwen3 答案', tool_calls: [], provider: 'local-qwen3' };
+      },
+      stop: () => {}
+    };
+    const embedded = LM.createLocalModel({
+      helperPath: '/fake',
+      spawn: fakeSpawn([{ ok: true, available: false, reason: 'deviceNotEligible' }]),
+      fetchImpl: noFetch,
+      localEngine: engine
+    });
+    const tools = [{ type: 'function', function: { name: 'system_info', description: 'x', parameters: {} } }];
+    const r3 = await embedded.callModel([], tools, async () => { throw new Error('SHOULD_NOT_FALLBACK'); });
+    assert.strictEqual(r3.provider, 'local-qwen3');
+    assert.strictEqual(r3.content, '本地 Qwen3 答案');
+    assert.strictEqual(engine.calls, 1);
+    assert.strictEqual(passedTools, tools);
+  });
+
+  await check('单元', '内置引擎：启动参数 / 工具调用 / 空闲退出', async () => {
+    const LE = require(path.join(ROOT, 'src/agent/local-engine'));
+    const fs = require('fs');
+    const os = require('os');
+    const { EventEmitter } = require('events');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bugbot-engine-'));
+    const modelPath = path.join(tmp, 'model.gguf');
+    const fd = fs.openSync(modelPath, 'w');
+    fs.ftruncateSync(fd, 2 * 1024 * 1024 * 1024);
+    fs.closeSync(fd);
+
+    let started = false;
+    let spawnArgs = null;
+    const fakeChild = () => {
+      const child = new EventEmitter();
+      child.exitCode = null;
+      child.kill = () => { child.exitCode = null; };
+      return child;
+    };
+    const fakeSpawn = (cmd, args) => {
+      started = true;
+      spawnArgs = { cmd, args };
+      return fakeChild();
+    };
+    const urls = [];
+    let sentBody = null;
+    const fetchImpl = async (url, init) => {
+      urls.push(url);
+      if (String(url).endsWith('/health')) return { ok: started };
+      sentBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: '本地引擎答案', tool_calls: [{ id: 'c1', function: { name: 'system_info', arguments: '{}' } }] } }]
+        })
+      };
+    };
+    const engine = LE.createLocalEngine({
+      dataDir: tmp,
+      helperPath: '/bin/echo',
+      modelPath,
+      spawn: fakeSpawn,
+      fetchImpl,
+      idleMs: 60,
+      startTimeoutMs: 3000
+    });
+    assert.ok(engine.available(), '内置引擎应识别完整模型文件');
+    const tools = [{ type: 'function', function: { name: 'system_info', description: 'x', parameters: {} } }];
+    const r = await engine.callModel([{ role: 'user', content: '你好' }], tools);
+    assert.strictEqual(r.provider, 'local-qwen3');
+    assert.strictEqual(r.content, '本地引擎答案');
+    assert.strictEqual(r.tool_calls[0].function.name, 'system_info');
+    assert.ok(spawnArgs.args.includes('--jinja'), '应启用工具模板');
+    assert.ok(spawnArgs.args.includes('--no-webui'), '不应启动网页界面占资源');
+    assert.ok(spawnArgs.args.includes('--parallel'), '应限制并发为 1');
+    assert.ok(urls.some((u) => String(u).endsWith('/v1/chat/completions')), '未调用本地 OpenAI 兼容接口');
+    assert.strictEqual(sentBody.reasoning_effort, 'none', '应关闭本地思考以节省资源并直接产出答案');
+    engine.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  await check('单元', '质量校验：语法静态检查 + 清单复核有界修订', async () => {
+    const Q = require(path.join(ROOT, 'src/agent/quality'));
+    const bad = Q.checkCodeBlocks('```js\nconst a = ;\n```');
+    assert.ok(bad.length === 1, '语法错误代码块应被检出');
+    assert.strictEqual(Q.checkCodeBlocks('```js\nconst a = 1;\n```').length, 0);
+
+    const ok = Q.createVerifier({ reviewModel: async () => ({ content: 'NONE' }) });
+    const r1 = await ok.verify('总结文档', '已完成总结', 'zh');
+    assert.strictEqual(r1.rounds, 0);
+    assert.strictEqual(r1.text, '已完成总结');
+
+    let calls = 0;
+    const revise = Q.createVerifier({
+      reviewModel: async (messages) => {
+        calls++;
+        if (calls === 1) return { content: '- 缺少日期' };
+        return { content: '已完成总结（2026-12-16）' };
+      }
+    });
+    const r2 = await revise.verify('总结文档，注明日期', '已完成总结', 'zh');
+    assert.strictEqual(r2.rounds, 1);
+    assert.ok(r2.text.includes('2026-12-16'));
+    assert.ok(calls <= 4, '校验轮数必须受限');
   });
 
   await check('单元', '语音模块：唤醒词识别 / 文本解析 / 前缀剥离', () => {
@@ -871,7 +1262,7 @@ async function integrationTests() {
       });
     });
 
-    await check('集成', '聊天：本地兜底回答 / 表情联动 / 记忆计数', async () => {
+    await check('集成', '聊天：无 API 也走 Agent(API优先本地兜底) / 表情联动 / 记忆计数', async () => {
       const mockBridge = () => {
         window.__calls = [];
         window.__handlers = {};
@@ -901,7 +1292,9 @@ async function integrationTests() {
         assert.ok(v.msgs.some((m) => m.includes('你好')), '用户消息未渲染');
         assert.ok(v.msgs.some((m) => m.includes('本地知识：你好呀')), '本地回答未渲染');
         assert.ok(v.calls.some((c) => c[0] === 'memory:list'), '本地记忆上下文未读取');
-        assert.ok(v.calls.some((c) => c[0] === 'chat:local'), '未走本地兜底');
+        // 新行为：没配 API 也先走 agent:run（模型路由在主进程决定），agent 无 reply 才降级
+        assert.ok(v.calls.some((c) => c[0] === 'agent:run'), '无 API 时未走 Agent 链路');
+        assert.ok(v.calls.some((c) => c[0] === 'chat:local'), 'Agent 无回复时未走本地兜底');
         assert.ok(v.calls.some((c) => c[0] === 'pet:emote' && c[1] && c[1].mood === 'thinking'), '未联动思考表情');
         assert.ok(v.calls.some((c) => c[0] === 'pet:emote' && c[1] && c[1].mood === 'happy'), '未联动完成表情');
       });
@@ -1106,9 +1499,10 @@ async function integrationTests() {
     await check('集成', '音乐能力端到端接线：执行器 / 提示词人名提取 / 平台', () => {
       const exec = read('src/agent/executor.js');
       assert.ok(exec.includes("case 'play_music'"), '执行器缺 play_music 分支');
-      assert.ok(exec.includes('search.bilibili.com/all?keyword=') && exec.includes('music.apple.com'), '缺浏览器(哔哩哔哩)/音乐App搜索链接');
+      assert.ok(exec.includes('order=click'), '缺按播放量排序的结果页');
+      assert.ok(exec.includes('www.bing.com/search') && exec.includes('music.apple.com'), '缺全网搜索/音乐App链接');
       assert.ok(!exec.includes('y.qq.com'), '不应再用需要登录的 QQ音乐');
-      assert.ok(exec.includes("'-a', 'Safari', browserUrl"), '本地放不了应降级到 Safari 的哔哩哔哩页');
+      assert.ok(exec.includes("'-a', 'Safari', targetUrl"), '应真实用 Safari 打开结果页');
       const runner = read('src/agent/runner.js');
       assert.ok(/play_music/.test(runner), '提示词缺音乐能力');
       assert.ok(/葡萄柚/.test(runner) && /香榭丽舍/.test(runner), '提示词缺人名+歌名原样提取示例');
@@ -1152,8 +1546,9 @@ async function integrationTests() {
       assert.ok(/绝不要用 web_search|NEVER web_search/.test(runner), '提示词缺禁止用普通搜索代替 Learning Mall 的约束');
       assert.ok(runner.includes('function selectModules('), '缺按需提示词选择');
       assert.ok(runner.includes('function digestResult('), '缺旧工具结果压缩');
-      assert.ok(runner.includes('systemPrompt(lang, now, recentUserText(messages))'), '提示词未接收用户话语');
-      assert.ok(client.includes('maxChars: 6000') && client.includes('const total = 30000'), '材料原文未做长度上限');
+      // 第三个参数仍是用户话语；沙盒模式新增了第四个状态参数，故放宽为兼容 3/4 参调用。
+      assert.ok(/systemPrompt\(lang, now, recentUserText\(messages\)(,|\))/.test(runner), '提示词未接收用户话语');
+      assert.ok(/maxChars: capExtractChars/.test(client) && /const total = capTotal/.test(client), '材料原文未做长度上限（应走 deep 可变上限）');
       assert.ok(client.includes('attachments.sort('), '关键词材料未优先读取');
       assert.ok(client.includes('new Set(DEFAULT_ASSIGNMENT_IDS)'), '课程发现未用作业种子兜底');
       assert.ok(client.includes('tryNodeFallback') && client.includes('wc.setContent('), '缺 Node fetch 加载兜底');
@@ -1271,6 +1666,27 @@ async function integrationTests() {
       assert.ok((pkg.build.asarUnpack || []).includes('native/PDFExtract'), 'PDFExtract 未解包（asar 内无法执行）');
     });
 
+    await check('集成', '图片分析：云端视觉 + 通用 image_url + 沙盒不外传 + 不绑定厂商', () => {
+      const main = read('main.js');
+      assert.ok(/async function callVision\(/.test(main), '缺 callVision 多模态调用');
+      assert.ok(/type: 'image_url'/.test(main) && /image_url: \{ url:/.test(main), '未用通用 image_url 多模态格式');
+      assert.ok(/ipcMain\.handle\('chat:vision'/.test(main), '缺 chat:vision IPC');
+      assert.ok(/function callVision[\s\S]{0,900}Sandbox\.isSandbox\(\)/.test(main), 'callVision 未做沙盒拦截（沙盒下图片不得外传）');
+      assert.ok(/isImage: true, dataUrl/.test(main), '图片未读成 dataUrl 并标记 isImage');
+      assert.ok(/12 \* 1024 \* 1024/.test(main), '图片缺少大小上限');
+      assert.ok(/'heic', 'heif'/.test(main) && /sips/.test(main), 'HEIC 未转换处理');
+      // 确保没有写死某厂商域名：baseUrl 来自用户配置
+      assert.ok(/const base = apiCfg\.baseUrl/.test(main.slice(main.indexOf('function callVision'), main.indexOf('function callVision') + 1600)), '图片调用未使用用户配置的 baseUrl（不应绑定厂商）');
+      const chat = read('src/chat/chat.js');
+      assert.ok(/async function sendVision/.test(chat), '前端缺 sendVision');
+      assert.ok(/pendingAttachment && pendingAttachment\.isImage[\s\S]{0,300}sendVision/.test(chat), '图片附件未走视觉流程');
+      assert.ok(/api\.invoke\('chat:vision'/.test(chat), '前端未调用 chat:vision');
+      assert.ok(/T\.visionNoApi/.test(chat) && /result\.noApi/.test(chat), '无视觉 API 时缺明确提示');
+      assert.ok(/!file\.isImage && typeof file\.content/.test(chat), '图片无 content 字段应被接受');
+      const api = read('src/api/api.js');
+      assert.ok(/vision-capable|支持视觉/.test(api), 'API 页未提示需要视觉模型');
+    });
+
     await check('集成', '对话窗：打开即自动开语音 + 极简（无麦克风按钮/快捷问题条）', () => {
       const main = read('main.js');
       assert.ok(/if \(!voiceWakeEnabled\) setVoiceWake\(true\)/.test(main), '打开对话窗未自动开启语音');
@@ -1282,12 +1698,15 @@ async function integrationTests() {
       assert.ok(!/id="memory"/.test(html), '本地记忆文字应已从标题栏移除');
     });
 
-    await check('集成', '内容分流：音乐走 play_music，动画视频走 Safari 搜索', () => {
+    await check('集成', '内容分流：音乐与影视都走 play_music 定位片源', () => {
       const reg = read('src/agent/tool-registry.js');
-      assert.ok(/蜡笔小新/.test(reg) && /web_search/.test(reg), '工具描述缺动画走 Safari 的分流说明');
+      assert.ok(/kind/.test(reg) && /video/.test(reg) && /片名/.test(reg), '工具描述缺影视 kind=video 说明');
       const runner = read('src/agent/runner.js');
-      assert.ok(/蜡笔小新/.test(runner), '提示词缺蜡笔小新示例');
-      assert.ok(/do NOT use play_music/.test(runner) || /不要用 play_music/.test(runner), '缺禁止用音乐工具搜动画的约束');
+      assert.ok(/kind=.?video/.test(runner), '缺影视走 play_music 的约束');
+      // 影视意图靠通用「任意片名 + 原样提取」理解，不再写死具体片名示例
+      assert.ok(/原样填用户|EXACT title|绝不能照抄示例|never hardcode a sample title/i.test(runner), '提示词缺「片名原样提取、不照抄示例」约束');
+      assert.ok(!/我想看奥德赛|放蜡笔小新/.test(runner), '提示词不应写死具体片名示例');
+      assert.ok(/真实打开|never just print|绝不能只在聊天/.test(runner), '缺"必须真实打开、不只在聊天回网址"的约束');
     });
 
     await check('集成', '所有页面运行期间无 JS 错误', () => {
@@ -1338,10 +1757,25 @@ async function regressionTests() {
       const end = html.indexOf('</filter>', start);
       assert.ok(start >= 0 && end > start, f + ' 缺少 liquid-orb 滤镜');
       const filter = html.slice(start, end);
-      assert.ok(filter.includes('feComposite in="d" in2="SourceAlpha" operator="in" result="dSmooth"'),
-        f + ' 置换后的像素未裁回原始圆形 alpha');
-      assert.ok(filter.includes('feBlend in="dSmooth"'), f + ' 仍混合未裁剪的置换结果');
-      assert.ok(!filter.includes('feBlend in="d" in2="orbSpecMask"'), f + ' 仍使用旧的无裁剪混合');
+      // 扰动必须被限制在球心 innerMask 内，边缘环带用未被扰动的原始球
+      assert.ok(filter.includes('result="innerMask"'), f + ' 缺少球心遮罩 innerMask');
+      assert.ok(filter.includes('feComposite in="d" in2="innerMask" operator="in" result="dInner"'),
+        f + ' 置换结果未裁进球心遮罩');
+      assert.ok(filter.includes('feComposite in="SourceGraphic" in2="innerMask" operator="out" result="rim"'),
+        f + ' 外缘环带未保留未被扰动的原始球');
+      assert.ok(filter.includes('feBlend in="body" in2="spec"'), f + ' 高光未叠加在干净球体上');
+      // 内缩遮罩必须羽化（radialGradient 淡出），避免硬切产生同心接缝
+      assert.ok(filter.includes('radialGradient') && filter.includes('84%25') && filter.includes('100%25'),
+        f + ' 球心遮罩未羽化，会产生同心接缝');
+      // 内外两层用加法合成（k2=1 k3=1）无缝拼回，不用 feMerge 硬叠
+      assert.ok(filter.includes('operator="arithmetic" k1="0" k2="1" k3="1" k4="0"'),
+        f + ' 内外层未用加法合成，可能留下接缝');
+      assert.ok(!filter.includes('<feMerge'), f + ' 仍有 feMerge 硬叠接缝');
+      // 最终 alpha 用未被扰动的 SourceAlpha 收敛，边缘平滑无缺失
+      assert.ok(filter.includes('feComposite in="lit" in2="SourceAlpha" operator="in"'),
+        f + ' 最终 alpha 未用原始软边收敛');
+      assert.ok(!filter.includes('feDisplacementMap in="SourceGraphic" in2="SourceAlpha"'),
+        f + ' 仍用被扰动的 alpha 做轮廓');
     }
   });
 
@@ -1407,6 +1841,249 @@ async function regressionTests() {
     assert.ok(read('landing/index.html').includes('lab__deco'), '装饰层丢失');
     assert.ok(read('landing/demo.js').includes('s.label'), '本地化标签逻辑丢失');
     assert.ok(read('landing/app.js').includes('label:'), '场景标签数据丢失');
+  });
+
+  await check('回归', '行为层快速响应但低频唤醒模型，表情停 5-8 秒', async () => {
+    const B = require(path.join(ROOT, 'src/agent/behavior'));
+    // 双阈值：响应间隔已缩短到几秒，模型唤醒仍保留 30 秒，互不拖累
+    assert.ok(B.DEFAULT_INTERVAL >= 2000 && B.DEFAULT_INTERVAL <= 8000, '响应间隔未缩短到几秒');
+    assert.strictEqual(B.DEFAULT_MODEL_INTERVAL, 30000, '模型唤醒间隔应保持 30 秒低频');
+    // 停留时长落在 5-8 秒区间，肉眼可见
+    for (const h of [B.HOLD_RULE, B.HOLD_MODEL]) assert.ok(h >= 5000 && h <= 8000, '表情停留时长应 5-8 秒');
+    // 行为体确实按双阈值发 hold：规则走 HOLD_RULE（沙盒/消息），模型间隔未到时不唤醒
+    let now = 1000000, calls = 0;
+    const sent = [];
+    const b = B.createBehavior({
+      now: () => now,
+      callModel: async () => { calls++; return 'curious'; },
+      getTitle: async () => '',
+      sendToPet: (p) => sent.push(p),
+      isEnabled: () => true,
+      sandbox: () => false
+    });
+    await b.onAppChange('Visual Studio Code');           // 首次：唤醒模型
+    assert.strictEqual(calls, 1);
+    assert.strictEqual(sent[0].hold, B.HOLD_MODEL);
+    b.reset();
+    const sb = B.createBehavior({
+      now: () => now, sendToPet: (p) => sent.push(p), getTitle: async () => '',
+      isEnabled: () => true, sandbox: () => true
+    });
+    now += 500;
+    await sb.onAppChange('Visual Studio Code');          // 沙盒：走规则，仍停 5-8 秒
+    assert.strictEqual(sent[sent.length - 1].hold, B.HOLD_RULE);
+  });
+
+  await check('回归', '桌宠认真态不再永久锁死，理解脑表情优先且眼神范围放大', () => {
+    const pet = read('src/pet/pet.js');
+    assert.ok(!pet.includes('playExpression(expr, 1e9)'), '认真态仍被 1e9 永久锁死');
+    assert.ok(pet.includes('FOCUSED_HOLD'), '认真态缺少有限时长底子');
+    assert.ok(pet.includes('behaviorHoldUntil'), '缺少行为层表情有效期');
+    // front-state 在行为层有效期内不抢占
+    assert.ok(/performance\.now\(\) < behaviorHoldUntil/.test(pet), '认真态未在行为层有效期内让位');
+    // 眼神远距弱跟随已启用，球体位移只吃近距
+    assert.ok(pet.includes('farReach') && pet.includes('farP'), '眼神远距跟随未启用');
+    assert.ok(/orbX\.set\(nx \* 6 \* nearP\)/.test(pet), '球体位移未限制在近距');
+    // 用活跃窗判断帧率，避免范围放大后常驻 60fps
+    assert.ok(pet.includes('now < gazeActiveUntil'), '缺少活跃窗降帧保护');
+  });
+
+  await check('回归', '模型路由 API 优先、本地兜底（本地引擎未被绕过）', () => {
+    const main = read('main.js');
+    const chat = read('src/chat/chat.js');
+    // 主进程有统一的混合路由：先 API → 再 Apple/本地 Qwen3 → 抛 NO_MODEL
+    assert.ok(/async function callModelHybrid/.test(main), '缺少混合模型路由');
+    const hybridStart = main.indexOf('async function callModelHybrid');
+    const hybridBody = main.slice(hybridStart, hybridStart + 1400);
+    assert.ok(hybridBody.indexOf('callModelWithTools') < hybridBody.indexOf('appleStatus'), 'API 未在模型之前优先尝试');
+    assert.ok(/engine\.callModel/.test(hybridBody), '本地 Qwen3 引擎未作为兜底');
+    assert.ok(/NO_MODEL/.test(hybridBody), '缺少全部失败后的兜底信号');
+    // agent 与普通聊天都接到混合路由，而非旧的本地优先 localModel.callModel
+    assert.ok(/callModel: \(messages, tools\) => callModelHybrid/.test(main), 'Agent 未接混合路由');
+    assert.ok(!/callModel: \(messages, tools\) => localModel\.callModel/.test(main), 'Agent 仍是本地优先旧路由');
+    assert.ok(/await callModelHybrid\(messages, \[\]\)/.test(main), '普通聊天未接混合路由');
+    // 对话端：无 API 也走 agent:run，不再用 hasApi 门控；本地模型文件仍从数据目录加载
+    assert.ok(!/if \(hasApi\)[\s\S]{0,120}agent:run/.test(chat), '仍有 hasApi 门控挡住本地模型');
+    assert.ok(/api\.invoke\('agent:run'/.test(chat), '对话未调用 Agent 链路');
+    const engine = read('src/agent/local-engine.js');
+    assert.ok(/models.*Qwen3-14B-Q4_K_M\.gguf|DEFAULT_MODEL_NAME = 'Qwen3-14B-Q4_K_M\.gguf'/.test(engine), '本地引擎未指向内置模型');
+  });
+
+  await check('回归', '跨轮不串台：邮件兜底只看当前轮 + 拒绝兜底废话正文', async () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    const runner = read('src/agent/runner.js');
+    // 新增 currentUserText，且两个兜底函数都改用它（不再用 recentUserText）
+    assert.ok(typeof R.currentUserText === 'function', '缺少 currentUserText');
+    assert.ok(/function forceEmailDraftFromText[\s\S]{0,120}currentUserText\(messages\)/.test(runner), '邮件兜底未用当前轮');
+    assert.ok(/function forceReportFromText[\s\S]{0,120}currentUserText\(messages\)/.test(runner), '文档兜底未用当前轮');
+    // currentUserText 只返回最后一条 user 消息：上一轮的邮箱不该串进来
+    const msgs = [
+      { role: 'user', content: '帮我发邮件给 zhw001128@gmail.com 告诉他下午开会' },
+      { role: 'assistant', content: '好的' },
+      { role: 'user', content: '我想听巴赫的音乐' }
+    ];
+    assert.ok(R.currentUserText(msgs).includes('巴赫'), '当前轮取错');
+    assert.ok(!R.currentUserText(msgs).includes('gmail'), '上一轮收件人串台');
+    // 兜底废话识别 + 不进邮件正文
+    assert.ok(R.isFillerReply('这个我还不太懂呢～不过插入 API 后我就能认真回答啦') === true, '未识别兜底废话');
+    const draft = R.parseEmailLoose('这个我还不太懂呢～不过插入 API 后我就能认真回答啦', '帮我发邮件给 zhw001128@gmail.com 告诉他下午开会');
+    assert.ok(draft && !draft.body.includes('不太懂'), '兜底废话混进邮件正文');
+    assert.ok(draft && draft.body.includes('下午开会'), '未从用户意图提炼正文');
+    assert.ok(draft && draft.subject.includes('下午开会'), '主题未从意图提炼');
+    // 非发信请求不得起草（听音乐不弹邮件）
+    assert.ok(R.parseEmailLoose('已在 Safari 搜到巴赫', '我想听巴赫的音乐') === null, '音乐被误判成邮件');
+  });
+
+  await check('回归', '邮件优先本地 Outlook 桌面版，仍亲手发送', () => {
+    const ex = read('src/agent/executor.js');
+    const desktop = ex.indexOf("target = 'outlook-desktop'");
+    const web = ex.indexOf('outlookWebClient.compose');
+    assert.ok(desktop > 0 && web > 0 && desktop < web, '桌面版未排在网页版之前');
+    assert.ok(/Microsoft Outlook 桌面版打开给/.test(ex), '桌面版文案缺失');
+    // 安全边界：绝不自动点发送
+    assert.ok(!/click.*send|按.*发送按钮|\.click\(\).*send/i.test(ex), '疑似自动点发送');
+  });
+
+  await check('回归', '媒体定位：按播放量排序+全网搜索，杜绝假播放话术', () => {
+    const ex = read('src/agent/executor.js');
+    const registry = read('src/agent/tool-registry.js');
+    const runnerSrc = read('src/agent/runner.js');
+    assert.ok(/order=click/.test(ex), '缺按播放量排序');
+    assert.ok(/www\.bing\.com\/search/.test(ex), '缺全网搜索链接');
+    assert.ok(/music\.163\.com/.test(ex), '应保留网易云曲库链接');
+    assert.ok(!/y\.qq\.com|music\.qq\.com/.test(ex), '仍在用 QQ 音乐');
+    assert.ok(/在线观看/.test(ex), '影视片源搜索缺失');
+    const prompt = require(path.join(ROOT, 'src/agent/runner.js')).systemPrompt('zh', 'now', '我想看奥德赛');
+    assert.ok(/kind="video"/.test(prompt), '影视提示词缺失');
+    assert.ok(/我无法直接播放音频|我已打开/.test(runnerSrc), '应明确禁止模型编造"我无法播放/我已打开"假话');
+    assert.ok(/forcePlayFromText/.test(runnerSrc), '缺媒体确定性兜底');
+    assert.ok(/correctMediaReply/.test(runnerSrc), '缺工具成功后纠正模型说谎的保护');
+    assert.ok(/play_music/.test(registry), 'play_music 工具缺失');
+    // 用户截图里的真实问题：说"检索了所有平台"，实际只打开 B 站一个页面
+    assert.ok(/不是全网检索/.test(ex), '媒体回执未声明只打开 B 站、其他只是链接');
+    assert.ok(/只打开【哔哩哔哩一个】/.test(runnerSrc) && /已检索所有平台/.test(runnerSrc), '提示词缺诚实边界');
+    assert.ok(/已检索所有平台/.test(registry), '工具描述缺诚实边界');
+    const main = read('main.js');
+    assert.ok(/mediaStep\.result\.text/.test(main), '主进程缺复核后恢复事实回执的保护');
+  });
+
+  await check('回归', 'Learning Mall deep 全量模式 + 全文落盘不丢', () => {
+    const lc = read('src/agent/learning-client.js');
+    const registry = read('src/agent/tool-registry.js');
+    const runner = read('src/agent/runner.js');
+    assert.ok(/deep = args\.deep === true/.test(lc), 'materials 未支持 deep');
+    assert.ok(/capTotal = deep \? 200000/.test(lc), 'deep 总量上限未放开');
+    assert.ok(/fullTextPath/.test(lc), '全文未落盘');
+    assert.ok(/deep:/.test(registry), '工具未暴露 deep 参数');
+    assert.ok(/safeToolContent/.test(runner), '回灌超长保护缺失');
+  });
+
+  await check('回归', '表情更丰富：规则加厚 + 认真态小动作', () => {
+    const b = read('src/agent/behavior.js');
+    const pet = read('src/pet/pet.js');
+    assert.ok(/DEFAULT_INTERVAL = 3000/.test(b), '响应间隔未缩短');
+    assert.ok(/hour >= 23/.test(b), '时段表情缺失');
+    assert.ok((b.match(/'humming'|'searching'|'sending'|'waking'/g) || []).length >= 3, '规则表情覆盖不足');
+    assert.ok(/dataset\.mood === 'focused'/.test(pet) && /applyExpression\('curious'\)/.test(pet), '认真态无小动作');
+    assert.ok(/holdingUntil = now \+ 5200/.test(pet), '待机停留未拉长');
+  });
+
+  await check('回归', '代码开发闭环：隔离目录 + 命令白名单 + 路径逃逸防护', () => {
+    const E = require(path.join(ROOT, 'src/agent/executor.js'));
+    const sandboxPath = path.join(os.homedir(), 'Library', 'Application Support', 'bugbot', 'dev-workspace');
+    assert.equal(E.devWorkspace(path.join(os.homedir(), 'Library', 'Application Support', 'bugbot')), sandboxPath, '隔离目录应在 bugbot/dev-workspace');
+    // 合法参数：自动补扩展名、超时封顶 30s
+    const ok = E.safeRunArgs({ language: 'javascript', code: 'console.log(1)' }, path.join(os.homedir(), 'Library', 'Application Support', 'bugbot'));
+    assert.ok(ok.ok && ok.name === 'main.js' && ok.cmd.endsWith('/node'), 'node 运行参数应合法');
+    const py = E.safeRunArgs({ language: 'python3', filename: 't', code: 'print(1)', timeout: 999 }, path.join(os.homedir(), 'Library', 'Application Support', 'bugbot'));
+    assert.ok(py.ok && py.name === 't.py' && py.timeout === 30000, 'python 参数合法且超时封顶');
+    // 白名单：语言、路径逃逸、控制字符全部拒绝
+    assert.equal(E.safeRunArgs({ language: 'bash', code: 'x' }).ok, false, '非白名单语言应被拒');
+    assert.equal(E.safeRunArgs({ language: 'javascript', filename: '../Desktop/x.js', code: 'x' }).ok, false, '路径逃逸应被拒');
+    assert.equal(E.safeRunArgs({ language: 'javascript', filename: 'a/b.js', code: 'x' }).ok, false, '子目录应被拒');
+    assert.equal(E.safeRunArgs({ language: 'javascript', filename: '.hidden.js', code: 'x' }).ok, false, '隐藏文件应被拒');
+    assert.equal(E.safeRunArgs({ language: 'javascript', code: '' }).ok, false, '空代码应被拒');
+    // 执行器分发存在，且绝不经过 shell
+    const ex = read('src/agent/executor.js');
+    assert.ok(/case 'run_code'/.test(ex) && /case 'run_tests'/.test(ex), '执行器缺 run_code/run_tests 分支');
+    assert.ok(!/exec\(|execShell|spawn\(['"]sh/.test(ex), '不应使用 shell 执行');
+    // 工具注册 + 白名单校验 + 沙盒模拟
+    const T = require(path.join(ROOT, 'src/agent/tool-registry.js'));
+    assert.ok(T.toolNames().includes('run_code') && T.toolNames().includes('run_tests'), '缺 run_code/run_tests 工具');
+    assert.equal(T.validateArgs('run_code', { language: 'bash', code: 'x' }).ok, false, '工具层应拒非白名单语言');
+    assert.equal(T.validateArgs('run_code', { language: 'javascript', filename: '../x.js', code: 'x' }).ok, false, '工具层应拒路径逃逸');
+    const S = require(path.join(ROOT, 'src/agent/sandbox.js'));
+    const sim = S.simulate('run_code', { language: 'javascript', code: 'x' });
+    assert.ok(sim.ok && sim.sandbox && sim.simulated && /未真实执行/.test(sim.text), '沙盒应只模拟运行');
+    const simT = S.simulate('run_tests', { language: 'javascript', code: 'x' });
+    assert.ok(simT.ok && simT.sandbox && /未真实执行/.test(simT.text), '沙盒应只模拟测试');
+  });
+
+  await check('回归', '开发任务：识别意图 + 强制 API 路由 + 闭环提示词', () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    assert.ok(R.isDevTask('帮我开发一个贪吃蛇游戏'), '应识别开发游戏意图');
+    assert.ok(R.isDevTask('写一个网页应用'), '应识别写应用意图');
+    assert.ok(R.isDevTask('调试这段代码的 bug'), '应识别调试意图');
+    assert.ok(R.isDevTask('帮我写黑盒测试用例'), '应识别测试意图');
+    assert.ok(!R.isDevTask('今天天气怎么样'), '普通闲聊不应误判为开发');
+    assert.ok(!R.isDevTask('我想看西部世界'), '影视意图不应误判为开发');
+    const devPrompt = R.systemPrompt('zh', 'now', '帮我开发一个小游戏');
+    assert.ok(/run_code/.test(devPrompt) && /run_tests/.test(devPrompt) && /黑盒测试/.test(devPrompt) && /白盒测试/.test(devPrompt), '开发提示词缺闭环步骤');
+    // 主进程：开发任务无 API 时明确提示，不降级到本地硬撑
+    const main = read('main.js');
+    assert.ok(/isDevTask/.test(main) && /devNoApi/.test(main), '主进程缺开发任务无 API 提示');
+    assert.ok(/配置 API/.test(main) && /内置 14B/.test(main), '缺明确的无 API 提示文案');
+  });
+
+  await check('回归', '媒体意图通用化：任意片名原样提取，不写死示例', () => {
+    const R = require(path.join(ROOT, 'src/agent/runner.js'));
+    const reg = read('src/agent/tool-registry.js');
+    const runner = read('src/agent/runner.js');
+    // 任意片名都命中媒体模块（不靠写死的片名）
+    for (const q of ['我想看跟踪', '我要看纸牌屋', '放个西部世界', '看奥德赛']) {
+      const p = R.systemPrompt('zh', 'now', q);
+      assert.ok(/play_music/.test(p) && /kind="video"/.test(p), '「' + q + '」未命中影视模块');
+    }
+    assert.ok(!/奥德赛|蜡笔小新/.test(runner), 'runner 不应写死片名示例');
+    assert.ok(/原样填用户自己说的|绝不照抄示例/.test(reg), '工具参数描述缺原样提取约束');
+  });
+
+  await check('回归', '长期记忆地基：偏好/事实沉淀 + 红线过滤 + 相关注入 + 三工具', () => {
+    const M = require(path.join(ROOT, 'src/agent/memory.js'));
+    const p = M.emptyProfile();
+    // 明确意图才沉淀
+    assert.equal(M.remember(p, '记住：以后不要用 QQ 音乐').ok, true, '应记住明确偏好');
+    assert.equal(M.remember(p, '我的邮箱是 zhw001128@gmail.com').ok, true, '应记住事实');
+    assert.equal(M.remember(p, '今天天气不错').ok, false, '普通闲聊不应沉淀');
+    // 红线：密码/密钥不记
+    assert.equal(M.remember(p, '记住我的密码是 abc123').ok, false, '密码必须被拒绝');
+    assert.equal(M.rememberExplicit(p, 'api key 是 sk-xxx', 'fact').ok, false, '密钥必须被拒绝');
+    // 去重：同一条不重复
+    const before = p.preferences.length;
+    M.remember(p, '以后不要用 QQ 音乐');
+    assert.equal(p.preferences.length, before, '重复偏好不应新增条目');
+    // 相关注入：不同话语取出不同记忆
+    const relMusic = M.relevant(p, '帮我放首歌');
+    assert.ok(relMusic.some((x) => /QQ\s*音乐/.test(x.text)), '音乐相关记忆应被取出');
+    assert.ok(M.hint(relMusic, 'zh').includes('偏好'), '提示词应带偏好标签');
+    // 清空
+    M.clear(p);
+    assert.equal(p.preferences.length + p.facts.length, 0, '清空应生效');
+    // 三工具已注册 + 沙盒模拟 + 执行器分发 + 主进程接线
+    const reg = read('src/agent/tool-registry.js');
+    for (const t of ['memory_remember', 'memory_forget', 'memory_list']) {
+      assert.ok(reg.includes("name: '" + t + "'"), '工具未注册：' + t);
+    }
+    const sb = require(path.join(ROOT, 'src/agent/sandbox.js'));
+    for (const t of ['memory_remember', 'memory_forget', 'memory_list']) {
+      const r = sb.simulate(t, { text: '测试' });
+      assert.ok(r && r.ok !== false, '沙盒应模拟工具：' + t);
+    }
+    const exec = read('src/agent/executor.js');
+    assert.ok(/case 'memory_remember'/.test(exec) && /case 'memory_list'/.test(exec), '执行器未分发记忆工具');
+    const main = read('main.js');
+    assert.ok(/effectiveMessages/.test(main) && /Memory\.hint/.test(main), '主进程未注入相关记忆');
+    assert.ok(/profile:clear/.test(main) && /Memory\.clear\(memoryProfile\)/.test(main), '缺一键清空接线');
   });
 
   await check('回归', '全部 JS 文件语法通过', () => {

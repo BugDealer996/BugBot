@@ -13,6 +13,12 @@
     "test:integration": "node scripts/test-refactor.js integration",
     "test:regression": "node scripts/test-refactor.js regression",
     "test:delivery": "node scripts/test-delivery.js",
+    "sandbox:on": "node scripts/sandbox.js on",
+    "sandbox:off": "node scripts/sandbox.js off",
+    "sandbox:status": "node scripts/sandbox.js status",
+    "behavior:on": "node scripts/behavior.js on",
+    "behavior:off": "node scripts/behavior.js off",
+    "behavior:status": "node scripts/behavior.js status",
     "prestart": "npm run sync:core",
     "start": "electron .",
     "prepack:mac": "npm run sync:core && npm run build:voice",
@@ -38,11 +44,17 @@
       "assets/**/*",
       "src/**/*",
       "native/BugBotVoice.app/**/*",
-      "native/PDFExtract"
+      "native/PDFExtract",
+      "native/BugBotLocalModel",
+      "native/BugBotWindowTitle",
+      "native/llama/**/*"
     ],
     "asarUnpack": [
       "native/BugBotVoice.app/**/*",
-      "native/PDFExtract"
+      "native/PDFExtract",
+      "native/BugBotLocalModel",
+      "native/BugBotWindowTitle",
+      "native/llama/**/*"
     ],
     "mac": {
       "icon": "assets/icons/bugbot.icns",

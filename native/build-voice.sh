@@ -23,3 +23,24 @@ if [ -f "PDFExtract.swift" ]; then
   swiftc -O PDFExtract.swift -o PDFExtract
   echo "[pdf] 完成：native/PDFExtract"
 fi
+
+# 编译端侧模型桥（使用系统 Foundation Models，无外部依赖、无模型下载）
+if [ -f "BugBotLocalModel.swift" ]; then
+  echo "[local] 编译 BugBotLocalModel.swift ..."
+  swiftc -O BugBotLocalModel.swift -o BugBotLocalModel
+  echo "[local] 完成：native/BugBotLocalModel"
+fi
+
+# 前台窗口标题读取器（无授权，只读系统窗口列表）
+if [ -f "BugBotWindowTitle.swift" ]; then
+  echo "[title] 编译 BugBotWindowTitle.swift ..."
+  swiftc -O BugBotWindowTitle.swift -o BugBotWindowTitle
+  echo "[title] 完成：native/BugBotWindowTitle"
+fi
+
+# 内置 llama.cpp 引擎（随 App 打包，不另装软件）
+if [ -d "llama" ]; then
+  echo "[llama] ad-hoc 签名内置推理引擎 ..."
+  find llama -maxdepth 1 -type f \( -name 'llama-*' -o -name 'ggml-*' -o -name 'lib*.dylib' \) -exec codesign --force --sign - {} \;
+  echo "[llama] 完成：native/llama"
+fi

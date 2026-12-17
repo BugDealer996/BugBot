@@ -82,6 +82,36 @@
       }
     },
     {
+      name: 'run_code',
+      risk: 'low',
+      description: '运行一段代码做自检：把代码写到 BugBot 专用隔离目录（bugbot/dev-workspace）后用 node 或 python3 执行，返回退出码、标准输出和错误输出。用于写完程序后自己跑一遍、看有没有报错、再据此修改。只能在隔离目录内运行，碰不到桌面/文档/系统文件，也不经过 shell，有超时保护。开发游戏/程序时用它在「写代码→运行→看报错→修改」的循环里自检。language 选 javascript 或 python3，把完整代码放进 code。',
+      parameters: {
+        type: 'object',
+        properties: {
+          language: { type: 'string', enum: ['javascript', 'python3'], description: 'javascript(node) 或 python3' },
+          filename: { type: 'string', description: '隔离目录内的文件名，如 main.js / game.py；只能纯文件名，不能含路径' },
+          code: { type: 'string', description: '要运行的完整代码' },
+          timeout: { type: 'integer', description: '可选：超时秒数，默认 15，上限 30' }
+        },
+        required: ['language', 'code']
+      }
+    },
+    {
+      name: 'run_tests',
+      risk: 'low',
+      description: '在 BugBot 专用隔离目录里运行测试代码（node 或 python3），返回通过/失败与输出。用于给自己写的代码生成并运行黑盒测试、白盒测试和用例测试。黑盒测试只调程序入口、看输入输出是否符合预期；白盒测试针对内部函数与边界条件做断言。只能在隔离目录内运行、不碰真实文件，有超时保护。把测试代码放进 code，用 assertions 断言，测试失败时退出码非 0、会返回错误输出供你修复代码或测试。',
+      parameters: {
+        type: 'object',
+        properties: {
+          language: { type: 'string', enum: ['javascript', 'python3'], description: 'javascript(node) 或 python3，需与被测代码一致' },
+          filename: { type: 'string', description: '隔离目录内的测试文件名，如 test_game.js / test_game.py' },
+          code: { type: 'string', description: '完整测试代码，含断言；失败应抛出错误或 process.exit(1)' },
+          timeout: { type: 'integer', description: '可选：超时秒数，默认 15，上限 30' }
+        },
+        required: ['language', 'code']
+      }
+    },
+    {
       name: 'set_reminder',
       risk: 'low',
       description: '设一个本地提醒。到点弹 macOS 通知并让桌宠做出提醒表情。可接受 ISO 时间或「5 分钟后」这类相对时间。',
@@ -202,7 +232,8 @@
           ids: { type: 'array', items: { type: 'string' }, description: '可选：多个作业 id' },
           url: { type: 'string', description: '可选：指定 Learning Mall 页面 URL' },
           urls: { type: 'array', items: { type: 'string' }, description: '可选：多个页面 URL' },
-          maxFiles: { type: 'integer', description: '可选：最多读取几份课件，默认 8，上限 12' }
+          maxFiles: { type: 'integer', description: '可选：最多读取几份课件，默认 8，上限 12' },
+          deep: { type: 'boolean', description: '全量深度模式：用户说「总结今年/全年学习内容」「全部检索、内容要完整、不怕时间长」时传 true，会扫描全部课程与课件、大幅提高文本上限，耗时更长但更完整' }
         },
         required: []
       }
@@ -229,13 +260,15 @@
     {
       name: 'play_music',
       risk: 'low',
-      description: '打开本地浏览器或系统「音乐」App，搜索并定位到一首【音乐/曲子】，由用户点播放键出声。仅当要找的是音乐、歌曲、交响曲、某作曲家/歌手的作品时用它；动画、电视剧、电影、短视频（如蜡笔小新）不属于音乐，请用 web_search 在 Safari 搜索。artist 必须从用户的话里提取（卡拉扬、巴赫、莫扎特、葡萄柚等），只有用户完全没提人名时才默认「卡拉扬」。指定歌名就按歌名搜，没指定就挑一首该艺术家的经典曲目。',
+      description: '媒体定位：在 Safari 里打开【哔哩哔哩】按播放量从高到低排序的结果页（最火的排最上面，从上往下点即可），并附带网易云音乐、Apple Music/全网搜索的入口链接。注意：只有哔哩哔哩这一个页面会被真正打开，其他平台只是链接，绝不声称"已检索所有平台/全网"，也不要列举没有打开的平台。由用户点播放键出声。音乐/歌曲/交响曲/作曲家作品用 kind="music"；电影/电视剧/动画/纪录片等【影视】用 kind="video" + title（title 必须原样填用户自己说的片名）。凡是「我想看/我要看/我想听/播放某作品」一律调用本工具真实打开，绝不能只在聊天里编一句"我已打开…请你自己点"的假话——只有本工具会真正打开浏览器，模型应把本工具的返回当成回答。音乐 artist 从用户话里提取（莫扎特、巴赫等），完全没提人名才默认「卡拉扬」。',
       parameters: {
         type: 'object',
         properties: {
-          artist: { type: 'string', description: '从用户话里提取的艺术家/作曲家/指挥家，如 卡拉扬、巴赫；用户没提人名才用默认「卡拉扬」' },
+          kind: { type: 'string', enum: ['music', 'video'], description: 'music=音乐/曲子（默认）；video=电影/电视剧/动画/纪录片等影视片源' },
+          title: { type: 'string', description: '影视片名，必须原样填用户自己说的那个名字（用户说看什么就填什么，绝不能照抄示例）；kind=video 时必填' },
+          artist: { type: 'string', description: '音乐艺术家/作曲家/指挥家，如 卡拉扬、巴赫；用户没提人名才用默认「卡拉扬」' },
           song: { type: 'string', description: '歌名；不填则挑一首该艺术家的经典曲目' },
-          target: { type: 'string', enum: ['browser', 'music'], description: 'browser=用 Safari 打开哔哩哔哩搜索页（免登录直接播放，默认）；music=系统音乐 App。默认 browser，优先免登录网站' }
+          target: { type: 'string', enum: ['browser', 'music'], description: 'music=系统音乐 App；browser=Safari（默认）。影视固定用 browser' }
         },
         required: []
       }
@@ -243,7 +276,7 @@
     {
       name: 'email_compose',
       risk: 'medium',
-      description: '起草一封邮件：优先在这台 Mac 已登录的 Microsoft Outlook 桌面版里打开填好收件人/主题/正文的撰写窗口（不可用时降级为 Safari 的 Outlook 网页草稿），由用户核对后亲手点发送。绝不经过 Apple Mail、不存储邮箱密码、不自动发送。用户说「写邮件/发邮件给某人」时必须调用它，不能只输出邮件文字；把完整正文（英文请求就写完整英文、含称呼/具体日期/正文/结尾/落款）写进 body。收件人可填完整邮箱或已知别名（如 Yibo.Xu26、yibo.xu26 的账号），会自动解析。',
+      description: '起草一封邮件：优先在已登录的 Outlook 网页版撰写窗里打开填好收件人/主题/正文的草稿，并把正文另存的 PDF 自动挂为附件；网页草稿不可用时降级为桌面版 Outlook 草稿并提示手动拖入 PDF。绝不经过 Apple Mail、不存储邮箱密码、不自动发送，最后一步由用户在 Outlook 里亲手点发送。用户说「写邮件/发邮件给某人」或「把文章/文件/报告发给某人（对方是邮箱或联系人，如 yibo.xu26、chenwei.li26）」时必须调用它，不能只输出邮件文字，也不要追问用 Feed 还是邮件、不要问收件码——把要发的文章/文件【全文】直接写进 body，对方打开邮件即可读到。只有自动挂载失败时才提示用户把访达中选中的 PDF 拖进邮件窗口，不要说没法挂附件。把完整正文（英文请求就写完整英文、含称呼/具体日期/正文/结尾/落款）写进 body。收件人可填完整邮箱或已知别名（如 Yibo.Xu26、yibo.xu26 的账号），会自动解析。只有用户明确说 Feed/传文件/收件码或给出 6 位码时才改用 feed_send。',
       parameters: {
         type: 'object',
         properties: {
@@ -254,6 +287,37 @@
         },
         required: ['to', 'body']
       }
+    },
+    {
+      name: 'memory_remember',
+      risk: 'low',
+      description: '把用户明确说出的偏好或事实长期记住，跨会话保留。仅在用户说「记住/别忘了/我喜欢/我不喜欢/我是/我的X是」这类明确意图时使用；绝不记录密码、密钥、邮件正文或整段文章。例如用户说「以后别用QQ音乐」就记下这条偏好。',
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: '要记住的内容，一句话，用户原话为准' },
+          type: { type: 'string', enum: ['preference', 'fact'], description: 'preference=偏好/习惯/禁忌；fact=事实/身份/联系方式。不填自动判断' }
+        },
+        required: ['text']
+      }
+    },
+    {
+      name: 'memory_forget',
+      risk: 'low',
+      description: '删除一条已记住的偏好或事实。用户说「忘掉/别记了/删掉那条记忆」时使用。',
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: '要忘记的内容，可以是原话或其中关键信息' }
+        },
+        required: ['text']
+      }
+    },
+    {
+      name: 'memory_list',
+      risk: 'low',
+      description: '列出当前已记住的所有偏好和事实。用户问「你记得我什么/你都知道我什么」时使用。',
+      parameters: { type: 'object', properties: {}, required: [] }
     },
     {
       name: 'system_info',
@@ -295,6 +359,21 @@
       const p = String(a.path || '');
       if (!p.trim()) return { ok: false, error: '路径不能为空' };
       if (/[\x00-\x1f]/.test(p)) return { ok: false, error: '路径含非法控制字符' };
+    }
+    if (name === 'run_code' || name === 'run_tests') {
+      const lang = String(a.language || 'javascript').toLowerCase();
+      if (!['javascript', 'python3'].includes(lang)) return { ok: false, error: '语言只允许 javascript 或 python3' };
+      a.language = lang;
+      const file = String(a.filename || '');
+      if (/[\/\\]|\.\.|[\x00-\x1f]|^\./.test(file)) return { ok: false, error: '文件名只能是隔离目录内的纯文件名' };
+      if (!String(a.code || '').trim()) return { ok: false, error: '代码内容不能为空' };
+    }
+    if (name === 'memory_remember') {
+      if (!String(a.text || '').trim()) return { ok: false, error: '要记住的内容不能为空' };
+      if (a.type !== undefined && !['preference', 'fact'].includes(a.type)) return { ok: false, error: '记忆类型只能是 preference 或 fact' };
+    }
+    if (name === 'memory_forget') {
+      if (!String(a.text || '').trim()) return { ok: false, error: '要忘记的内容不能为空' };
     }
     if (name === 'apple_action') {
       if (!['note', 'reminder', 'window'].includes(a.kind)) return { ok: false, error: '操作类型不支持' };
@@ -343,7 +422,8 @@
       if (name === 'learning_materials' && a.maxFiles !== undefined) {
         const n = Number(a.maxFiles);
         if (!Number.isFinite(n) || n < 1) return { ok: false, error: 'maxFiles 必须是正整数' };
-        a.maxFiles = Math.min(Math.floor(n), 12);
+        const deep = a.deep === true || String(a.deep) === 'true';
+        a.maxFiles = Math.min(Math.floor(n), deep ? 200 : 12);
       }
     }
     if (name === 'play_music') {
@@ -375,6 +455,7 @@
     zh: {
       open_app: '打开应用', open_url: '打开网页', web_search: '搜索网页',
       write_report: '写报告文件', write_code: '写入代码文件',
+      run_code: '在隔离目录运行代码自检', run_tests: '在隔离目录运行测试',
       apple_action: '操作应用内部', set_reminder: '设置提醒',
       feed_list: '查看 Feed 文件', feed_send: '通过 Feed 发送文件（外发，不可撤回）',
       learning_login: '登录 Learning Mall（你自己输账号密码，BugBot 不保存）',
@@ -385,11 +466,15 @@
       mail_login: '打开 Outlook 登录窗（你亲自登录一次，BugBot 不存密码）',
       mail_read: '读取邮件内容（只读）',
       play_music: '打开并定位曲子（由你点播放）',
+      memory_remember: '记住这条偏好或事实',
+      memory_forget: '忘掉一条记忆',
+      memory_list: '查看已记住的内容',
       system_info: '查询本机信息'
     },
     en: {
       open_app: 'Open app', open_url: 'Open web page', web_search: 'Search the web',
       write_report: 'Write report file', write_code: 'Write code file',
+      run_code: 'Run code in the isolated workspace', run_tests: 'Run tests in the isolated workspace',
       apple_action: 'Control another app', set_reminder: 'Set reminder',
       feed_list: 'List Feed files', feed_send: 'Send file via Feed (external, irreversible)',
       learning_login: 'Open Learning Mall login (you sign in; BugBot stores no password)',
@@ -400,6 +485,9 @@
       mail_login: 'Open Outlook sign-in window (you sign in once, BugBot stores no password)',
       mail_read: 'Read mail content (read-only)',
       play_music: 'Open and locate a track (you press play)',
+      memory_remember: 'Remember this preference or fact',
+      memory_forget: 'Forget a memory',
+      memory_list: 'Show what is remembered',
       system_info: 'Read system info'
     }
   };

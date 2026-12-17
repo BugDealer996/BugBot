@@ -3,7 +3,8 @@
    - 绝不接收/保存/回传账号密码；用户只在 BugBot 弹出的窗口里手动登录一次学校账号。
    - 独立 Electron 持久化分区保存登录态（等同浏览器 Cookie），不写进 bugbot-data.json。
    - 所有抓取都在同一分区的隐藏 BrowserWindow 里执行，天然带同源 Cookie。
-   - 只读：仅加载收件箱/已发送并解析文本；绝不点发送、删除、移动，也不调用任何写接口。
+   - 只读+起草：read 只加载收件箱/已发送并解析文本；compose 只预填撰写窗并设置附件。
+   - 绝不点发送、删除、移动，绝不保存密码，绝不调用任何发送接口。
 
    背景：学校租户策略禁止学生账号通过 Graph 设备码授予 Mail.Read（需管理员批准），
    且新版 Outlook 桌面版 AppleScript 暴露空文件夹，因此改走用户已登录的网页版本地会话。
@@ -108,6 +109,27 @@ const EXTRACT_BODY = `(() => {
   return { subject: (document.title || '').slice(0, 300), body: combined.slice(0, 16000), url: location.href };
 })()`;
 
+/* 找一个已存在的 file input：OWA 撰写窗通常预先渲染隐藏输入框。 */
+const FIND_FILE_INPUT = `(() => {
+  const arr = Array.from(document.querySelectorAll('input[type=file]'));
+  if (!arr.length) return null;
+  const el = arr.find((i) => !i.disabled) || arr[0];
+  return el;
+})()`;
+
+/* 兜底：点击「附加/附件/插入文件」按钮，配合 CDP 文件选择器拦截。 */
+const CLICK_ATTACH = `(() => {
+  const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+  const re = /attach|attachment|file|clip|附加|附件|插入文件|上传文件/i;
+  const nodes = Array.from(document.querySelectorAll('button,[role="button"],input[type="button"],[title],[aria-label]'));
+  for (const el of nodes) {
+    const label = clean([el.getAttribute('aria-label'), el.getAttribute('title'), el.innerText].join(' '));
+    if (!label || label.length > 100 || !re.test(label)) continue;
+    try { el.click(); return label; } catch (e) {}
+  }
+  return '';
+})()`;
+
 function diag(stage, info) {
   try { fs.appendFileSync(LOG_FILE, new Date().toISOString() + ' ' + stage + ' ' + JSON.stringify(info || {}) + '\n'); }
   catch (_) {}
@@ -122,6 +144,7 @@ function formatRow(row, folder) {
 function createOutlookWebClient(deps = {}) {
   let fetchWin = null;
   let loginWin = null;
+  let composeWin = null;
 
   function electron() {
     if (deps.BrowserWindow && deps.session) return { BrowserWindow: deps.BrowserWindow, session: deps.session };
@@ -154,8 +177,8 @@ function createOutlookWebClient(deps = {}) {
     return fetchWin;
   }
 
-  function loadPage(url, timeout = 30000) {
-    const win = ensureFetchWindow();
+  function loadPage(url, timeout = 30000, targetWin = null) {
+    const win = targetWin || ensureFetchWindow();
     const wc = win.webContents;
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -184,6 +207,148 @@ function createOutlookWebClient(deps = {}) {
   }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function detachDebugger(win) {
+    try {
+      const d = win.webContents.debugger;
+      if (d.isAttached()) d.detach();
+    } catch (_) {}
+  }
+
+  /* 通过 CDP 把本地 PDF 设置到已存在的 file input。
+     Electron 没提供文件选择器回调事件，DOM.setFileInputFiles 是最稳定的等价做法。 */
+  async function setFilesOnExistingInput(win, filePath) {
+    const d = win.webContents.debugger;
+    try {
+      if (!d.isAttached()) d.attach('1.3');
+      await d.sendCommand('Runtime.enable');
+      await d.sendCommand('DOM.enable');
+      const found = await d.sendCommand('Runtime.evaluate', {
+        expression: FIND_FILE_INPUT, returnByValue: false
+      });
+      const objectId = found && found.result && found.result.objectId;
+      if (!objectId) return false;
+      const desc = await d.sendCommand('DOM.describeNode', { objectId });
+      const backendNodeId = desc && desc.node && desc.node.backendNodeId;
+      if (!backendNodeId) return false;
+      await d.sendCommand('DOM.setFileInputFiles', { files: [filePath], backendNodeId });
+      return true;
+    } catch (e) {
+      diag('attach-existing-input-failed', { error: String(e && e.message ? e.message : e) });
+      return false;
+    }
+  }
+
+  /* 网页临时创建 file input 时的兜底：拦截文件选择器事件，再把 PDF 设置到该 input。 */
+  async function setFilesViaChooser(win, filePath, timeout = 8000) {
+    const d = win.webContents.debugger;
+    let handler = null;
+    let done = false;
+    try {
+      if (!d.isAttached()) d.attach('1.3');
+      await d.sendCommand('Page.enable');
+      await d.sendCommand('DOM.enable');
+      handler = async (_event, method, params) => {
+        if (method !== 'Page.fileChooserOpened' || done) return;
+        done = true;
+        try {
+          const backendNodeId = params && params.backendNodeId;
+          if (backendNodeId) {
+            await d.sendCommand('DOM.setFileInputFiles', { files: [filePath], backendNodeId });
+          }
+        } catch (e) {
+          diag('attach-chooser-set-failed', { error: String(e && e.message ? e.message : e) });
+        }
+      };
+      d.addListener('message', handler);
+      await d.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true });
+      const clicked = await win.webContents.executeJavaScript(CLICK_ATTACH, true);
+      if (!clicked) return false;
+      const started = Date.now();
+      while (!done && Date.now() - started < timeout) await sleep(150);
+      return done;
+    } catch (e) {
+      diag('attach-chooser-failed', { error: String(e && e.message ? e.message : e) });
+      return false;
+    } finally {
+      if (handler) {
+        try { d.removeListener('message', handler); } catch (_) {}
+      }
+      try { await d.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }); } catch (_) {}
+    }
+  }
+
+  /* 在已登录的同一个网页会话里打开撰写窗，预填 to/subject/body 并尽量自动挂 PDF。
+     只起草，不发送：绝不模拟点击「发送」。 */
+  async function compose(args = {}) {
+    const to = String(args.to || '').trim();
+    const subject = String(args.subject || '').trim();
+    const body = String(args.body || '').trim();
+    const attachmentPath = String(args.attachmentPath || '').trim();
+    if (!to) return { ok: false, error: '收件人为空' };
+    if (!body) return { ok: false, error: '邮件正文为空' };
+    if (attachmentPath && !fs.existsSync(attachmentPath)) {
+      return { ok: false, error: '附件文件不存在：' + attachmentPath };
+    }
+
+    const st = await status();
+    if (!st.ok) return st;
+    if (!st.loggedIn) {
+      const loginResult = await login(300000);
+      if (!loginResult.ok) {
+        return { ok: false, needLogin: true, error: loginResult.error || '需要先登录 Outlook 网页版' };
+      }
+    }
+
+    const q = (s) => encodeURIComponent(String(s || ''));
+    const url = BASE + '/mail/deeplink/compose?to=' + q(to) +
+      '&subject=' + q(subject) + '&body=' + q(body);
+    const { BrowserWindow } = electron();
+    session();
+
+    if (composeWin && !composeWin.isDestroyed()) composeWin.close();
+    composeWin = new BrowserWindow({
+      width: 1180,
+      height: 840,
+      title: 'Outlook 网页草稿（BugBot 已准备好，请核对后亲手发送）',
+      webPreferences: {
+        partition: PARTITION,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true
+      }
+    });
+    composeWin.on('closed', () => { composeWin = null; });
+
+    try {
+      await loadPage(url, 45000, composeWin);
+      composeWin.show();
+      composeWin.focus();
+      await sleep(2500); // 等 OWA 撰写编辑器与隐藏 file input 渲染完
+
+      let attached = false;
+      if (attachmentPath) {
+        attached = await setFilesOnExistingInput(composeWin, attachmentPath);
+        if (!attached) attached = await setFilesViaChooser(composeWin, attachmentPath);
+        if (attached) await sleep(800); // 等 OWA 把文件读入附件区
+      }
+      detachDebugger(composeWin);
+
+      const text = attached
+        ? '已在 Outlook 网页版打开撰写窗，并把 PDF 自动挂成附件；请核对后亲手点发送。'
+        : (attachmentPath
+          ? '已在 Outlook 网页版打开撰写窗，但自动挂附件未成功；PDF 已在访达选中，请手动拖入后亲手点发送。'
+          : '已在 Outlook 网页版打开撰写窗；请核对后亲手点发送。');
+      return {
+        ok: true, url, target: 'outlook-web-compose', attached,
+        attachmentPath: attached ? attachmentPath : null, text
+      };
+    } catch (e) {
+      detachDebugger(composeWin);
+      diag('compose-failed', { error: String(e && e.stack ? e.stack : e) });
+      return { ok: false, error: '打开 Outlook 网页撰写窗失败：' + (e && e.message ? e.message : String(e)) };
+    }
+  }
 
   async function status() {
     try {
@@ -330,7 +495,7 @@ function createOutlookWebClient(deps = {}) {
     }
   }
 
-  return { status, login, read, isLoginUrl, isMailUrl, matchPerson, formatRow };
+  return { status, login, read, compose, isLoginUrl, isMailUrl, matchPerson, formatRow };
 }
 
 module.exports = {
@@ -345,5 +510,7 @@ module.exports = {
   PARTITION,
   EXTRACT_LIST,
   CLICK_ITEM,
-  EXTRACT_BODY
+  EXTRACT_BODY,
+  FIND_FILE_INPUT,
+  CLICK_ATTACH
 };

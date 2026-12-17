@@ -74,7 +74,11 @@
     const ring = $('#focus-ring');
     if (ring) ring.style.opacity = name === 'focused' ? '1' : '0';
   }
-  function isSequenceLocked() { return !!(orbWrap && /^(dizzy|shake|waking|celebrate|focused)$/.test(orbWrap.dataset.mood)); }
+  // 行为层表情有效期：理解脑通过 pet:emote 发出表情后，认真态在有效期内不再抢占。
+  // focused 从「硬锁序列」中移除——它只是没有新判断时的底子，不再是 1e9 永久锁。
+  let behaviorHoldUntil = 0;
+  const FOCUSED_HOLD = 8000;
+  function isSequenceLocked() { return !!(orbWrap && /^(dizzy|shake|waking|celebrate)$/.test(orbWrap.dataset.mood)); }
   function playExpression(name, hold = 2600) { applyExpression(name); holdingUntil = performance.now() + hold; }
 
   function enterDizzy(now) {
@@ -92,12 +96,19 @@
      - 夜间时段（22:00–06:00）→ drowsy，长时间无交互再由状态机进 sleeping
      - 白天空闲 → 固定序列 idle → approving → playful → idle 轮转
      时长也固定，不用随机数，保证每次行为一致。 */
-  const IDLE_CYCLE = ['idle', 'approving', 'playful'];
+  // 待机小动作轮换：全部是已有表情，零新增素材。拉长每种停留让过渡更从容。
+  const IDLE_CYCLE = ['idle', 'approving', 'playful', 'curious', 'humming', 'calm', 'listening', 'idle', 'shy'];
   let idleCycleIndex = 0;
   setInterval(() => {
     const now = performance.now();
     if (now < holdingUntil || now < sceneLockUntil) return;
-    if (orbWrap && /^(bored|dizzy|shake|waking|celebrate|focused)$/.test(orbWrap.dataset.mood)) return;
+    if (orbWrap && /^(bored|dizzy|shake|waking|celebrate)$/.test(orbWrap.dataset.mood)) return;
+    // 认真态也保留轻微小动作：不切 mood、不打断专注，只在专注里偶尔眨一下/好奇一下。
+    if (orbWrap && orbWrap.dataset.mood === 'focused') {
+      if (idleCycleIndex++ % 5 === 0) applyExpression('curious');
+      holdingUntil = now + 4000;
+      return;
+    }
     if (scene === 'arrival') {
       applyExpression('surprised');
       holdingUntil = now + 3000;
@@ -107,7 +118,7 @@
       const night = hour >= 22 || hour < 6;
       const expr = night ? 'drowsy' : IDLE_CYCLE[idleCycleIndex++ % IDLE_CYCLE.length];
       applyExpression(expr);
-      holdingUntil = now + 3600;
+      holdingUntil = now + 5200;
     }
   }, 900);
 
@@ -148,8 +159,12 @@
   }
   scheduleBlink();
 
-  /* ---------- 桌面适配：全局鼠标跟随（IPC 轮询） ---------- */
+  /* ---------- 桌面适配：全局鼠标跟随（IPC 轮询） ----------
+     眼神跟随范围放大：原来鼠标贴近窗口(reach=0.95 宽)才会看，观感"发呆"。
+     现在分两段：近距(0.95 宽)全强度看向鼠标；远距延伸到 2.6 倍宽度仍弱跟随，
+     像真人在余光里留意鼠标。球体位移只吃近距强度，避免整只球跟着鼠标到处飘。 */
   let winBounds = null, cursorPoint = null;
+  let gazeActiveUntil = 0; // 眼神活跃窗：鼠标停下后仍短暂保持跟随，避免边界抖动
   async function pollCursor() {
     if (typeof api.cursor === 'function') {
       try {
@@ -161,12 +176,16 @@
           const nx = clamp((cursorPoint.x - cx) / (winBounds.width * 0.42), -1, 1);
           const ny = clamp((cursorPoint.y - cy) / (winBounds.height * 0.42), -1, 1);
           const dist = Math.hypot(cursorPoint.x - cx, cursorPoint.y - cy);
-          const reach = winBounds.width * 0.95;
-          gazeProximity = clamp(1 - (dist - reach * 0.45) / (reach * 0.55), 0, 1);
+          const reach = winBounds.width * 0.95;          // 近距：全强度
+          const farReach = winBounds.width * 2.6;         // 远距：弱跟随余光
+          const nearP = clamp(1 - (dist - reach * 0.45) / (reach * 0.55), 0, 1);
+          const farP = clamp(1 - (dist - reach) / (farReach - reach), 0, 1) * 0.45;
+          gazeProximity = Math.max(nearP, farP);
+          if (gazeProximity > 0.05) gazeActiveUntil = performance.now() + 900;
           followX.set(nx * 15 * gazeProximity);
           followY.set(ny * 14 * gazeProximity);
-          orbX.set(nx * 6 * gazeProximity);
-          orbY.set(ny * 5 * gazeProximity);
+          orbX.set(nx * 6 * nearP);   // 球体位移只吃近距，远距不飘
+          orbY.set(ny * 5 * nearP);
           // 高速甩动累计 → 头晕（与网页版一致：高阈值 + 8s 冷却）
           const now = performance.now();
           const dt = Math.max(10, now - (pollCursor._lt || now));
@@ -264,11 +283,14 @@
       const state = typeof payload === 'string' ? payload : (payload && payload.state);
       const app = (payload && typeof payload === 'object') ? payload.app : '';
       if (state === 'busy') {
+        // 行为层表情仍在有效期内 → 理解脑优先，认真态不抢占（改动1/3）
+        if (performance.now() < behaviorHoldUntil) return;
         const scene = sceneForApp(app);
         const expr = (SCENE_EXPR && SCENE_EXPR[scene]) ? SCENE_EXPR[scene] : 'focused';
         if (!isSequenceLocked() || orbWrap.dataset.mood !== 'focused') {
           setMood('focused');
-          playExpression(expr, 1e9);
+          // 有限时长底子，不再 1e9 锁死；到期后由场景轮换/情绪状态机接手
+          playExpression(expr, FOCUSED_HOLD);
         }
       } else {
         if (orbWrap && orbWrap.dataset.mood === 'focused') { setMood('happy'); holdingUntil = 0; scene = 'idle'; }
@@ -315,6 +337,8 @@
       setMood(isSequenceLocked() ? orbWrap.dataset.mood : 'happy');
       playExpression(name, hold);
       sceneLockUntil = performance.now() + hold;
+      // 理解脑表情有效期：与场景锁同步，期间认真态(front-state)不再抢占
+      behaviorHoldUntil = sceneLockUntil;
       markInteraction();
     });
     /* 菜单换色：主进程转发到桌宠渲染进程 */
@@ -345,6 +369,7 @@
   setInterval(() => {
     if (!orbWrap || hoverCurious || isSequenceLocked()) return;
     const now = performance.now();
+    if (now < behaviorHoldUntil) return; // 理解脑表情有效期内，不被逗弄打断
     if (now - hover.t < 700) return;
     const r = orbWrap.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -378,7 +403,8 @@
     if (dragging || blinker.blink || now < dizzyUntil || now < shakeUntil || now < wakingUntil) return true;
     if (celebrateSpinFrom) return true;
     if (orbWrap && /^(dizzy|shake|waking|celebrate)$/.test(orbWrap.dataset.mood || '')) return true;
-    if (gazeProximity > 0.05) return true;
+    // 视野放大后远距也会跟随：用活跃窗判断而非 gazeProximity，鼠标停下即降帧省电
+    if (now < gazeActiveUntil) return true;
     var springs = [orbX, orbY, poseTilt, poseLift, poseSX, poseSY, openL, openR, gazeX, gazeY, pupilScale, tilt, eyeShiftY, followX, followY];
     for (var i = 0; i < springs.length; i++) if (!springs[i].isSettled()) return true;
     return false;

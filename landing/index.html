@@ -15,18 +15,23 @@
   <!-- 液态玻璃滤镜定义（照搬昨天绘制的 BugBot） -->
   <svg class="svg-defs" aria-hidden="true" focusable="false">
     <defs>
-      <!-- 液态质感只作用于球体内部：置换后的像素必须裁回原始圆形 alpha，
-           否则噪声会把轮廓推出/拉进，形成边缘毛刺。与桌面版保持同一套滤镜。 -->
+      <!-- 液态玻璃：扰动只作用于球心，外缘由羽化遮罩平滑衰减到未被扰动的原始球，
+           避免噪声把渐隐软边推得斑驳（两个上角像缺一块）。与桌面版保持同一套滤镜。 -->
       <filter id="liquid-orb" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+        <feImage x="0" y="0" width="420" height="420" result="innerMask"
+          href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cdefs%3E%3CradialGradient id='m'%3E%3Cstop offset='84%25' stop-color='%23fff' stop-opacity='1'/%3E%3Cstop offset='100%25' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='210' cy='210' r='158' fill='url(%23m)'/%3E%3C/svg%3E" />
         <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="n" />
         <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d" />
-        <feComposite in="d" in2="SourceAlpha" operator="in" result="dSmooth" />
+        <feComposite in="d" in2="innerMask" operator="in" result="dInner" />
+        <feComposite in="SourceGraphic" in2="innerMask" operator="out" result="rim" />
+        <feComposite in="dInner" in2="rim" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="body" />
         <feGaussianBlur in="SourceAlpha" stdDeviation="10" result="alphaBlur" />
         <feSpecularLighting in="alphaBlur" surfaceScale="16" specularConstant="1.05" specularExponent="30" lighting-color="#ffffff" result="orbSpec">
           <fePointLight id="orb-light" x="140" y="70" z="210" />
         </feSpecularLighting>
-        <feComposite in="orbSpec" in2="SourceAlpha" operator="in" result="orbSpecMask" />
-        <feBlend in="dSmooth" in2="orbSpecMask" mode="screen" />
+        <feComposite in="orbSpec" in2="innerMask" operator="in" result="spec" />
+        <feBlend in="body" in2="spec" mode="screen" result="lit" />
+        <feComposite in="lit" in2="SourceAlpha" operator="in" />
       </filter>
       <!-- 昨天 presentation-xjtlu02 的原始质感：边缘渐变到全透明，通透柔和 -->
       <radialGradient id="orb-body" cx="32%" cy="26%" r="78%">

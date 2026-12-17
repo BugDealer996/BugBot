@@ -576,11 +576,16 @@ function createLearningClient(deps = {}) {
     const home = await fetchHtml(BASE + '/my/', 18000);
     if (home.loggedOut) return { needLogin: true };
     const found = await runScript(EXTRACT_LINKS);
+    // deep=全量模式（用户要「总结全年/全部内容」时）：大幅放开上限，不怕时间长。
+    const deep = args.deep === true || String(args.deep) === 'true';
+    const capAssign = deep ? 200 : 20;
+    const capProbe = deep ? 120 : 12;
+    const capCourses = deep ? 100 : 6;
 
     // /my/ 首页未必列出课程链接；用作业页里的课程链接/面包屑兜底发现课程。
     const ids = new Set(DEFAULT_ASSIGNMENT_IDS);
     (found.ids || []).forEach((id) => ids.add(String(id)));
-    const allIds = Array.from(ids).slice(0, 20);
+    const allIds = Array.from(ids).slice(0, capAssign);
     const seen = new Map();
     const addCourse = (c) => {
       const id = String(c && c.id || '').trim();
@@ -591,7 +596,7 @@ function createLearningClient(deps = {}) {
     };
     (found.courseNames || []).forEach(addCourse);
     (found.courses || []).forEach((id) => addCourse({ id, title: '' }));
-    for (const id of allIds.slice(0, 12)) {
+    for (const id of allIds.slice(0, capProbe)) {
       try {
         const page = await fetchHtml(BASE + '/mod/assign/view.php?id=' + id, 15000);
         if (page.loggedOut) continue;
@@ -605,11 +610,19 @@ function createLearningClient(deps = {}) {
     if (args.course) {
       names = names.filter((c) => matchKeyword(String(c.title || '') + ' ' + String(c.id), args.course));
     }
-    return { courses: names.slice(0, 6), ids: allIds };
+    return { courses: names.slice(0, capCourses), ids: allIds };
   }
 
   async function materials(args = {}) {
     try {
+      // deep=全量深度模式：用户要「总结全年/全部内容、内容要完整、不怕时间长」时开启。
+      const deep = args.deep === true || String(args.deep) === 'true';
+      const capAssignments = deep ? 200 : 10;
+      const capEntryPages = deep ? 200 : 14;
+      const capResourcePages = deep ? 200 : 24;
+      const capTextPerDoc = deep ? 20000 : 3500;
+      const capExtractChars = deep ? 40000 : 6000;
+      const capTotal = deep ? 200000 : 30000;
       const keyword = String(args.keyword || '').trim();
       const explicitIds = [].concat(
         args.id || [], args.ids || [],
@@ -646,7 +659,7 @@ function createLearningClient(deps = {}) {
 
       const entryPages = [];
       const seenEntry = new Set();
-      for (const id of assignmentIds.slice(0, 10)) {
+      for (const id of assignmentIds.slice(0, capAssignments)) {
         const url = BASE + '/mod/assign/view.php?id=' + id;
         if (seenEntry.has(url)) continue;
         seenEntry.add(url);
@@ -669,7 +682,7 @@ function createLearningClient(deps = {}) {
 
       for (const dp of directPages) {
         if (dp.parsed.text && (!keyword || matchKeyword(dp.title + ' ' + dp.parsed.text.slice(0, 3000), keyword))) {
-          pageTexts.push({ title: dp.title, href: dp.parsed.url, text: dp.parsed.text.slice(0, 3500) });
+          pageTexts.push({ title: dp.title, href: dp.parsed.url, text: dp.parsed.text.slice(0, capTextPerDoc) });
         }
         for (const link of (dp.parsed.links || [])) {
           if (isFileLink(link) && !seenAttach.has(link.href)) {
@@ -679,7 +692,7 @@ function createLearningClient(deps = {}) {
         }
       }
 
-      for (const p of entryPages.slice(0, 14)) {
+      for (const p of entryPages.slice(0, capEntryPages)) {
         let parsed;
         try {
           const page = await fetchHtml(p.url, 18000);
@@ -688,11 +701,11 @@ function createLearningClient(deps = {}) {
         } catch (_) { continue; }
         const title = p.title || parsed.title || '';
         if (parsed.text && (!keyword || matchKeyword(title + ' ' + parsed.text.slice(0, 3000), keyword))) {
-          pageTexts.push({ title: title || '课程页面', href: parsed.url, text: parsed.text.slice(0, 3500) });
+          pageTexts.push({ title: title || '课程页面', href: parsed.url, text: parsed.text.slice(0, capTextPerDoc) });
         }
         for (const link of (parsed.links || [])) {
           if (/mod\/(resource|folder|page|assign)\/view\.php/i.test(link.href)) {
-            if (!seenResource.has(link.href) && resourcePages.length < 24) {
+            if (!seenResource.has(link.href) && resourcePages.length < capResourcePages) {
               seenResource.add(link.href);
               resourcePages.push({ href: link.href, title: link.text || title });
             }
@@ -714,7 +727,7 @@ function createLearningClient(deps = {}) {
         } catch (_) { continue; }
         const title = rp.title || parsed.title || '课程资源';
         if (parsed.text && (!keyword || matchKeyword(title + ' ' + parsed.text.slice(0, 3000), keyword))) {
-          pageTexts.push({ title, href: parsed.url, text: parsed.text.slice(0, 3500) });
+          pageTexts.push({ title, href: parsed.url, text: parsed.text.slice(0, capTextPerDoc) });
         }
         for (const link of (parsed.links || [])) {
           if (isFileLink(link) && !seenAttach.has(link.href)) {
@@ -737,7 +750,8 @@ function createLearningClient(deps = {}) {
       fs.mkdirSync(dest, { recursive: true });
       const cookie = await cookieHeader();
       const docs = [];
-      const maxFiles = Number(args.maxFiles) > 0 ? Math.min(Number(args.maxFiles), 12) : 8;
+      const fileCap = deep ? 200 : 12;
+      const maxFiles = Number(args.maxFiles) > 0 ? Math.min(Number(args.maxFiles), fileCap) : (deep ? 200 : 8);
       for (const a of attachments) {
         if (docs.length >= maxFiles) break;
         let raw = String(a.text || a.href.split('/').pop() || 'material').split('?')[0];
@@ -753,14 +767,14 @@ function createLearningClient(deps = {}) {
           if (!buf.length || buf.length > 18 * 1024 * 1024) continue;
           const target = uniquePath(path.join(dest, name));
           fs.writeFileSync(target, buf);
-          const extracted = await TextExtract.extractText(target, { maxChars: 6000 });
+          const extracted = await TextExtract.extractText(target, { maxChars: capExtractChars });
           if (!extracted.ok) continue;
           docs.push({ name, path: target, chars: extracted.chars, content: extracted.content, page: a.pageTitle });
         } catch (_) { /* 单个附件失败不影响其它材料 */ }
       }
 
       const sections = [];
-      for (const p of pageTexts.slice(0, 8)) {
+      for (const p of pageTexts.slice(0, deep ? 200 : 8)) {
         sections.push('【课程页面：' + p.title + '】\n' + p.text);
       }
       for (const d of docs) {
@@ -777,9 +791,17 @@ function createLearningClient(deps = {}) {
           error: '找到了课程页面，但没有提取到可总结的文字。可以换个关键词（如 Lecture / PPT），或打开具体作业页再试。'
         };
       }
-      const total = 30000;
+      const total = capTotal;
       const joined = sections.join('\n\n');
       const body = joined.length > total ? joined.slice(0, total) : joined;
+      // 完整原文始终落盘：用户要「内容百分百完整」，即使回灌给模型时被截断，
+      // 全文也还在本地文件里，可用支持长上下文的 API 读取，绝不丢失。
+      let fullTextPath = null;
+      try {
+        const stamp = Date.now();
+        fullTextPath = path.join(dest, 'LearningMall-全文-' + stamp + '.txt');
+        fs.writeFileSync(fullTextPath, joined, 'utf8');
+      } catch (_) { fullTextPath = null; }
       const files = docs.map((d) => ({ name: d.name, path: d.path, chars: d.chars }));
       return {
         ok: true,
@@ -788,8 +810,10 @@ function createLearningClient(deps = {}) {
         files,
         destination: dest,
         chars: body.length,
+        fullChars: joined.length,
+        fullTextPath,
         truncated: joined.length > total,
-        text: '已从 Learning Mall 读取 ' + files.length + ' 份课件和 ' + pageTexts.length + ' 个课程页面的文字内容：\n\n' + body
+        text: '已从 Learning Mall 读取 ' + files.length + ' 份课件和 ' + pageTexts.length + ' 个课程页面的文字内容（全文 ' + joined.length + ' 字' + (fullTextPath ? '，已保存到 ' + fullTextPath : '') + '）：\n\n' + body
       };
     } catch (e) {
       diag('materials-exception', { course: args.course, error: String(e && e.message ? e.message : e) });

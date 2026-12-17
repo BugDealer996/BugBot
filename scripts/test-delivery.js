@@ -620,10 +620,32 @@ async function securityTests(browser, base, errors) {
     assert.equal(probe, 0, 'XSS 被执行');
   });
 
-  await check('安全', '聊天消息以 textContent 渲染，非 innerHTML', () => {
+  await check('安全', '用户消息 textContent；机器人回复先转义再渲染 Markdown', () => {
     const chat = read('src/chat/chat.js');
-    assert.ok(chat.includes('el.textContent = text'), '聊天未用 textContent');
+    assert.ok(chat.includes('el.textContent = text'), '用户消息未用 textContent');
+    assert.ok(/function escapeHtml\(/.test(chat), '缺 HTML 转义函数');
+    assert.ok(/function markdownToHtml\(/.test(chat), '缺 Markdown 渲染函数');
+    assert.ok(/el\.innerHTML = markdownToHtml\(/.test(chat), '机器人回复未走 Markdown 渲染');
+    // 转义必须先于 innerHTML 写入，且链接协议受限
+    assert.ok(/function safeHref\(/.test(chat) && /https\?:\\\/\\\//.test(chat), '链接协议未白名单');
     assert.ok(read('landing/demo.js').includes('const esc ='), '演示层缺少 HTML 转义函数');
+  });
+
+  await check('白盒', 'Markdown 渲染：粗体/列表/代码/转义正确', () => {
+    // 抽取 chat.js 中的纯渲染函数，在隔离沙箱里执行，验证输出与安全性
+    const chat = read('src/chat/chat.js');
+    const start = chat.indexOf('function escapeHtml(');
+    const end = chat.indexOf('function addMsg(');
+    assert.ok(start > 0 && end > start, '渲染函数区块缺失');
+    const src = chat.slice(start, end);
+    const fn = new Function(src + '\nreturn { markdownToHtml, inlineMd, escapeHtml };')();
+    const md = fn.markdownToHtml('**加粗**\n1. 第一项\n2. 第二项\n`代码`');
+    assert.ok(md.includes('<strong>加粗</strong>'), '粗体未渲染: ' + md);
+    assert.ok(md.includes('<ol>') && md.includes('<li>第一项</li>'), '有序列表未渲染: ' + md);
+    assert.ok(md.includes('<code>代码</code>'), '行内代码未渲染: ' + md);
+    const evil = fn.markdownToHtml('<img src=x onerror=alert(1)> [点我](javascript:alert(1))');
+    assert.ok(!evil.includes('<img'), 'HTML 未转义，存在注入: ' + evil);
+    assert.ok(!evil.includes('href="javascript'), '危险链接协议未拦截: ' + evil);
   });
 
   await check('黑盒', '下载按钮指向真实 Release 资产直链', () => {

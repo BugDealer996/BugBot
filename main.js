@@ -13,6 +13,11 @@ const XmlParts = require('./src/xml/xml-parts');
 const XmlSerializer = require('./src/xml/xml-serializer');
 const AgentRunner = require('./src/agent/runner');
 const AgentExecutor = require('./src/agent/executor');
+const Sandbox = require('./src/agent/sandbox');
+const Behavior = require('./src/agent/behavior');
+const LocalModel = require('./src/agent/local-model');
+const Quality = require('./src/agent/quality');
+const Memory = require('./src/agent/memory');
 const FeedClient = require('./src/agent/feed-client');
 const LearningClient = require('./src/agent/learning-client');
 const MailClient = require('./src/agent/mail-client');
@@ -27,6 +32,7 @@ const T = DICT[LANG];
 let petDragging = false; // 拖拽中跳过逐帧落盘，结束时统一写一次
 const MENU_W = 212;
 const MENU_H = 288; // 四项功能 + White / Black 换色行
+const FEED_URL = 'https://scan-drop-gone.app.workbuddy.host/?sharecode=B62JPKXKBW';
 
 /* ---------------- 本地持久化 ---------------- */
 const DATA_DIR = app.getPath('userData');
@@ -65,6 +71,10 @@ function persist() {
     fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
   } catch (_) {}
 }
+
+/* 长期记忆画像：单一数据源，启动时载入。只存偏好/事实，不碰密码/邮件正文。 */
+let memoryProfile = Memory.load(DATA_DIR);
+function saveMemory() { return Memory.save(DATA_DIR, memoryProfile); }
 
 /* API 密钥只以系统钥匙串加密后的密文落盘；明文只存在于内存与本次 IPC 响应中。 */
 function readApiKey() {
@@ -363,6 +373,7 @@ function applyPresentationMode(on) {
 
 function detectFrontmost() {
   frontmostName((name) => {
+    const changed = (name || '') !== frontmostCache;
     frontmostCache = name || '';
     const isOurApp = !name || /^(Electron|BugBot)$/i.test(name);
     const state = isOurApp ? 'idle' : 'busy';
@@ -371,6 +382,11 @@ function detectFrontmost() {
     for (const key of ['pet', 'chat', 'menu']) {
       const w = wins[key];
       if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send('front-state', payload);
+    }
+    // 行为理解：仅当前台应用真正变化时触发（关键节点，内部还有 30 秒节流 + 去重）；
+    // 完全异步、失败静默，不阻塞前台检测与置顶逻辑。
+    if (changed) {
+      try { Promise.resolve(behavior.onAppChange(isOurApp ? '' : name)).catch(() => {}); } catch (_) {}
     }
     // 置顶策略：仅演示类应用触发让位，普通前后台切换只影响表情
     if (!isOurApp) detectPresentation(name, applyPresentationMode);
@@ -424,6 +440,90 @@ async function callApi(messages) {
   }
 }
 
+/* ---------------- 图片理解（多模态，强制走云端） ----------------
+   本地 Qwen3 是纯文本模型，无法处理图片；图片一律走用户自配的 OpenAI 兼容视觉接口。
+   消息格式用通用的 image_url + base64 data URL，阿里云百炼 / OpenAI / 任何兼容视觉端点都支持，
+   不绑定具体厂商。沙盒下绝不把用户图片上传到外部。 */
+async function callVision(payload) {
+  const p = payload || {};
+  const images = Array.isArray(p.images) ? p.images : [];
+  const question = String(p.question || '').trim();
+  const lang = p.lang === 'en' ? 'en' : 'zh';
+
+  // 沙盒：只模拟，图片绝不外传
+  if (Sandbox.isSandbox()) {
+    return {
+      ok: true, sandbox: true, simulated: true, provider: 'sandbox',
+      reply: lang === 'en'
+        ? '[Sandbox] Image analysis preview only — your image was NOT uploaded anywhere. No side effects.'
+        : '【沙盒】这是图片分析预览：图片没有上传到任何地方，不产生任何副作用。'
+    };
+  }
+
+  const apiCfg = data.api || {};
+  const apiKey = readApiKey();
+  if (!apiCfg.baseUrl || !apiKey) {
+    const err = new Error('NO_API');
+    err.noApi = true;
+    throw err;
+  }
+  const base = apiCfg.baseUrl.replace(/\/+$/, '');
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+
+  const textPart = {
+    type: 'text',
+    text: question || (lang === 'en'
+      ? 'Please describe this image in detail.'
+      : '请详细描述这张图片的内容，如果里面有文字就帮你读出来并总结。')
+  };
+  const content = [textPart];
+  for (const img of images) {
+    if (!img || !/^data:image\//.test(String(img.dataUrl || ''))) continue;
+    content.push({
+      type: 'image_url',
+      image_url: { url: String(img.dataUrl) }
+    });
+  }
+  if (content.length < 2) throw new Error('NO_VALID_IMAGE');
+
+  const messages = [
+    {
+      role: 'system',
+      content: lang === 'en'
+        ? 'You are BugBot. Describe and analyze the user\'s images accurately and concisely, in the user\'s language. Read any visible text when asked.'
+        : '你是 BugBot。用简短准确的中文描述和分析用户发的图片，用户要求读字就把图中文字读出来。'
+    },
+    { role: 'user', content }
+  ];
+
+  const controller = new AbortController();
+  // 图片请求体较大、视觉模型较慢，给 120 秒
+  const timer = setTimeout(() => controller.abort(), 120000);
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + apiKey
+      },
+      body: JSON.stringify({
+        model: apiCfg.model || 'deepseek-chat',
+        messages,
+        temperature: 0.3,
+        stream: false
+      })
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status + ' ' + (await resp.text()).slice(0, 300));
+    const json = await resp.json();
+    const reply = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+    if (!reply) throw new Error('EMPTY_REPLY');
+    return { ok: true, reply: String(reply), provider: 'cloud-vision' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* ---------------- Agent：模型调用（带 tools）与执行器 ----------------
    与 callApi 共用同一份 DeepSeek 配置，仅多传 tools 并保留 tool_calls。 */
 async function callModelWithTools(messages, tools) {
@@ -463,6 +563,86 @@ async function callModelWithTools(messages, tools) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/* 本地模型提供方（Apple 端侧探测 + 内置 Qwen3 引擎）。
+   实际路由由下面的 callModelHybrid 决定：API 优先、本地兜底。 */
+const localModel = LocalModel.createLocalModel({ dataDir: DATA_DIR });
+
+/* 混合模型路由：API 优先、本地兜底（用户确认的偏好）。
+   - 配了 API 且调用成功 → 用 API（快、不加载 8.3G 模型，省内存）；
+   - 没配 API / API 报错 / 断网 → 唤醒内置 Qwen3 14B（Apple 端侧可用则先用它）；
+   - 本地也不可用 → 抛 NO_MODEL，由上层退回内置知识兜底。
+   本地失败时不再回试 API，避免对已失败的端点重复请求、也避免绕回本地造成死循环。 */
+async function callModelHybrid(messages, tools) {
+  const cfg = data.api || {};
+  if (cfg.baseUrl && readApiKey()) {
+    try {
+      const r = await callModelWithTools(messages, tools);
+      return Object.assign({}, r, { provider: 'external-api' });
+    }
+    catch (_) { /* API 不可用 → 静默落到本地模型 */ }
+  }
+  try {
+    const apple = await localModel.appleStatus();
+    if (apple && apple.available) return await localModel.callApple(messages, tools);
+  } catch (_) { /* Apple 端侧不可用 → 落到内置 Qwen3 */ }
+  const engine = localModel && localModel.localEngine;
+  if (engine && typeof engine.available === 'function' && engine.available()) {
+    try { return await engine.callModel(messages, tools); }
+    catch (_) { /* 本地引擎未就绪 → 交上层兜底 */ }
+  }
+  const err = new Error('NO_MODEL');
+  err.noApi = true;
+  throw err;
+}
+
+/* 行为理解层：关键节点低频唤醒本地模型，从已有表情里精准挑选，只发 pet:emote。
+   窗口标题用无授权 helper（拿不到就空串，自动退回应用名规则）；表情判断只用本地引擎，绝不联网。 */
+const TITLE_HELPER = path.join(__dirname, 'native', 'BugBotWindowTitle');
+function readWindowTitle() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'darwin' || !fs.existsSync(TITLE_HELPER)) return resolve('');
+    execFile(TITLE_HELPER, [], { timeout: 1500 }, (err, out) => {
+      if (err || !out) return resolve('');
+      try {
+        const json = JSON.parse(String(out).trim().split(/\r?\n/).pop() || '{}');
+        resolve(json && json.title ? String(json.title) : '');
+      } catch (_) { resolve(''); }
+    });
+  });
+}
+const behavior = Behavior.createBehavior({
+  dataDir: DATA_DIR,
+  callModel: async (messages) => {
+    const engine = localModel && localModel.localEngine;
+    if (!engine || !engine.available()) return '';
+    const r = await engine.callModel(messages, []);
+    return (r && r.content) || '';
+  },
+  sendToPet: (payload) => {
+    const w = wins.pet;
+    if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send('pet:emote', payload);
+  },
+  getTitle: readWindowTitle,
+  sandbox: () => Sandbox.isSandbox()
+});
+
+/* 复核器：用户自己填了外部 API 时用它做第二双眼睛（本地生成 + 外部复核）；
+   未配置时仍走当前路由，绝不额外联网。 */
+async function reviewCallModel(messages, tools) {
+  const cfg = data.api || {};
+  if (cfg.baseUrl && readApiKey()) {
+    try { return await callModelWithTools(messages, tools); } catch (_) {}
+  }
+  return localModel.callModel(messages, tools, callModelWithTools);
+}
+const qualityVerifier = Quality.createVerifier({ reviewModel: reviewCallModel, maxRounds: 2 });
+
+/* 普通聊天走混合路由：API 优先、本地兜底；返回值带 provider 供 UI/测试识别来源。 */
+async function callChat(messages) {
+  const result = await callModelHybrid(messages, []);
+  return { reply: String((result && result.content) || ''), provider: (result && result.provider) || 'external-api' };
 }
 
 const reminderTimers = new Map();
@@ -510,6 +690,7 @@ const agentExecutor = AgentExecutor.createExecutor({
   feedClient,
   learningClient,
   mailClient,
+  outlookWebClient,
   openFeed: () => showFeed(),
   persist,
   events,
@@ -524,6 +705,8 @@ const agentExecutor = AgentExecutor.createExecutor({
     if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send('agent:event', payload);
   },
   timers: reminderTimers,
+  memoryProfile,
+  saveMemory,
   buildReport: {
     docx: async (content) => buildDocx(content, 'BugBot 报告'),
     pdf: async (content) => renderPdf(mdToHtml(content, 'BugBot 报告'))
@@ -563,6 +746,29 @@ function resolveApproval(id, approved) {
 async function runAgent(messages, lang) {
   lang = lang === 'en' ? 'en' : 'zh';
   events.record('agent_run');
+  // 行为理解：用户话语作为语义信号（只用内置轻量规则，不唤醒本地模型，零竞争）。
+  const askedNow = [...messages].reverse().find((m) => m.role === 'user');
+  if (askedNow) {
+    try { Promise.resolve(behavior.observe({ message: askedNow.content })).catch(() => {}); } catch (_) {}
+  }
+
+  /* 长期记忆（AGI 地基）：① 用户明确表达偏好/事实时，确定性沉淀（零模型唤醒）；
+     ② 把与当前话语相关的记忆注入提示词，让 BugBot 真的「记得你」。沙盒下不落盘、不注入真实数据。 */
+  let effectiveMessages = messages;
+  if (askedNow && !Sandbox.isSandbox()) {
+    const said = typeof askedNow.content === 'string' ? askedNow.content : '';
+    if (said) {
+      try {
+        const rem = Memory.remember(memoryProfile, said);
+        if (rem.ok) saveMemory();
+      } catch (_) {}
+      try {
+        const rel = Memory.relevant(memoryProfile, said);
+        const hint = Memory.hint(rel, lang);
+        if (hint) effectiveMessages = [{ role: 'system', content: hint.trim() }].concat(messages);
+      } catch (_) {}
+    }
+  }
   const emit = (ev) => {
     const chat = wins.chat;
     if (chat && !chat.isDestroyed() && !chat.webContents.isDestroyed()) {
@@ -578,16 +784,48 @@ async function runAgent(messages, lang) {
       }
     }
   };
+
+  /* 开发/调试/测试任务：内置 14B 的 8K 上下文装不下完整程序，硬跑会产出残缺代码。
+     用户确认的策略——这类任务走用户配置的 API；没配就明确提示，不降级到本地硬撑。
+     有 API 时 callModelHybrid 本就 API 优先，无需在此干预；沙盒下允许模拟，不拦。 */
+  if (!Sandbox.isSandbox() && askedNow && typeof AgentRunner.isDevTask === 'function' && AgentRunner.isDevTask(askedNow.content)) {
+    const cfg = data.api || {};
+    if (!(cfg.baseUrl && readApiKey())) {
+      const tip = lang === 'en'
+        ? 'Building or debugging code needs a configured API — the built-in 14B model cannot hold a whole program in memory. Please insert your API key under API settings and ask again; I will then run the full write → execute → self-check → black/white-box test loop for you.'
+        : '开发或调试代码需要你先配置 API——内置 14B 模型装不下完整程序，硬跑只会得到残缺代码。请在「插入 API」里填好接口信息后再说一次，我会自动帮你完成「写代码 → 运行 → 自检 → 黑白盒测试」的完整闭环。';
+      data.conversations.push({ q: askedNow.content, a: tip, ts: Date.now(), agent: true });
+      if (data.conversations.length > 500) data.conversations = data.conversations.slice(-500);
+      persist();
+      return { ok: true, reply: tip, steps: [], devNoApi: true };
+    }
+  }
+
   try {
     const result = await AgentRunner.run({
-      messages,
+      messages: effectiveMessages,
       lang,
       now: new Date().toLocaleString('zh-CN', { hour12: false }),
-      callModel: callModelWithTools,
+      callModel: (messages, tools) => callModelHybrid(messages, tools),
       executeTool: (name, args, ctx) => agentExecutor.execute(name, args, ctx),
       requestApproval: (name, args, risk) => requestApproval(name, args, risk, lang),
-      emit
+      emit,
+      sandbox: Sandbox.isSandbox()
     });
+    if (result && result.ok && result.reply) {
+      const asked = [...messages].reverse().find((m) => m.role === 'user');
+      const checked = await qualityVerifier.verify(asked ? asked.content : '', result.reply, lang);
+      result.reply = checked.text;
+      /* 媒体场景：复核模型看不到工具回执，常把"已打开结果页"改写成
+         "我无法播放，请你自己去网易云/Spotify 搜"这类与事实相反的话。
+         有成功的 play_music 回执时，出现否认式话术就恢复工具的真实回执。 */
+      const mediaStep = (result.steps || []).slice().reverse()
+        .find((s) => s && s.name === 'play_music' && s.result && s.result.ok && s.result.text);
+      if (mediaStep && /(我无法|我没法|我不能|无法直接播放|不能替你|无法替你|请你自己|你自己(去|动|搜|点|操作)|自己操作|I cannot|I can'?t|I am unable|you (need to|should|can) (search|click|open) it yourself)/i.test(result.reply)) {
+        result.reply = mediaStep.result.text;
+      }
+      result.quality = { issues: checked.issues, rounds: checked.rounds, provider: checked.provider };
+    }
     const userLast = [...messages].reverse().find((m) => m.role === 'user');
     data.conversations.push({
       q: userLast ? userLast.content : '',
@@ -783,7 +1021,14 @@ function registerIpc() {
   ipcMain.handle('pet:click', () => { showMenuNearPet(); });
   ipcMain.handle('menu:chat', () => { if (wins.menu) wins.menu.hide(); events.record('open_chat'); showChat(); });
   ipcMain.handle('menu:api', () => { if (wins.menu) wins.menu.hide(); events.record('open_api'); showApi(); });
-  ipcMain.handle('menu:feed', () => { if (wins.menu) wins.menu.hide(); events.record('open_transfer'); showFeed(); });
+  // 传输文件：直接在系统默认浏览器打开 Feed，不再弹出内嵌窗口。
+  // Agent 的 feed_list/feed_send 仍可通过 openFeed() 打开内嵌窗口拿房间码（语音/对话里需要）。
+  ipcMain.handle('menu:feed', () => {
+    if (wins.menu) wins.menu.hide();
+    events.record('open_transfer');
+    shell.openExternal(FEED_URL);
+    return { ok: true, browser: true };
+  });
   // Feed 窗口从 webview 里读到 6 位收件码后上报，供 Agent 列文件与转发用同一房间
   ipcMain.on('feed:room', (e, payload) => {
     const code = FeedClient.normCode(payload && payload.code);
@@ -821,8 +1066,16 @@ function registerIpc() {
   ipcMain.handle('settings:get', () => ({
     api: { baseUrl: data.api.baseUrl || '', model: data.api.model || '', key: readApiKey() },
     lang: LANG,
-    ballColor: data.ballColor
+    ballColor: data.ballColor,
+    behavior: Behavior.isEnabled(DATA_DIR)
   }));
+  // 行为理解开关：仅查询/写入本机开关文件，不改外形、不联网。
+  ipcMain.handle('behavior:status', () => ({ enabled: Behavior.isEnabled(DATA_DIR) }));
+  ipcMain.handle('behavior:set', (e, on) => {
+    Behavior.setEnabled(DATA_DIR, !!on);
+    events.record('behavior_toggle', { enabled: !!on });
+    return { ok: true, enabled: !!on };
+  });
   ipcMain.handle('settings:save', (e, apiCfg) => {
     const cfg = apiCfg || {};
     data.api.baseUrl = String(cfg.baseUrl || '');
@@ -836,19 +1089,44 @@ function registerIpc() {
 
   ipcMain.handle('memory:list', () => data.conversations.slice(-40));
   ipcMain.handle('memory:count', () => data.conversations.length);
-  ipcMain.handle('memory:clear', () => { data.conversations = []; persist(); return { ok: true }; });
+  ipcMain.handle('memory:clear', () => {
+    data.conversations = [];
+    Memory.clear(memoryProfile);      // 一并清空长期记忆画像，复用用户熟悉的「清空记忆」入口
+    saveMemory();
+    persist();
+    return { ok: true };
+  });
+  ipcMain.handle('profile:list', () => Memory.all(memoryProfile));
+  ipcMain.handle('profile:clear', () => { Memory.clear(memoryProfile); saveMemory(); return { ok: true }; });
+  ipcMain.handle('profile:forget', (e, text) => { const r = Memory.forget(memoryProfile, text); if (r.removed > 0) saveMemory(); return r; });
 
   ipcMain.handle('chat:ask', async (e, payload) => {
     const messages = (payload && payload.messages) || [];
     events.record('ask_api');
     try {
-      const reply = await callApi(messages);
+      const asked = [...messages].reverse().find((m) => m.role === 'user');
+      const lang = payload && payload.lang === 'en' ? 'en' : 'zh';
+      const { reply: rawReply, provider } = await callChat(messages);
+      const checked = await qualityVerifier.verify(asked ? asked.content : '', rawReply, lang);
+      const reply = checked.text;
       // 保存本地记忆（含本次对话）
-      const userLast = [...messages].reverse().find((m) => m.role === 'user');
-      data.conversations.push({ q: userLast ? userLast.content : '', a: reply, ts: Date.now() });
+      data.conversations.push({ q: asked ? asked.content : '', a: reply, ts: Date.now() });
       if (data.conversations.length > 500) data.conversations = data.conversations.slice(-500);
       persist();
-      return { ok: true, reply, local: false };
+      return { ok: true, reply, local: provider !== 'external-api', provider, quality: { issues: checked.issues, rounds: checked.rounds } };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err), noApi: !!(err && err.noApi) };
+    }
+  });
+
+  // 图片分析：强制走云端视觉接口（本地模型无视觉能力）；沙盒下只模拟、不外传
+  ipcMain.handle('chat:vision', async (e, payload) => {
+    const images = (payload && Array.isArray(payload.images)) ? payload.images : [];
+    const question = String((payload && payload.question) || '');
+    const lang = payload && payload.lang === 'en' ? 'en' : 'zh';
+    events.record('ask_vision', { count: images.length, sandbox: Sandbox.isSandbox() });
+    try {
+      return await callVision({ images, question, lang });
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : String(err), noApi: !!(err && err.noApi) };
     }
@@ -877,8 +1155,8 @@ function registerIpc() {
         : 'After exporting Markdown / PDF, if a file with the same name and size was downloaded before, I will ask before continuing; cancel stops the save.';
     } else if (/你能|能做|功能|你好|hello|hi|help/.test(q)) {
       reply = LANG === 'zh'
-        ? '我是 BugBot～我会：①拦下重复提问 ②本地清洗压缩文字文件 ③扫码传文件 ④用你自己的 API 陪你聊天并记住对话 ⑤导出 Markdown / PDF 并防止重复下载。点一下小机器人看看菜单吧！'
-        : 'I am BugBot~ I can: 1) block repeated questions 2) clean & compress text files locally 3) transfer files via QR 4) chat using your own API and remember conversations 5) export Markdown / PDF with duplicate protection. Tap the bot to see the menu!';
+        ? '我是 BugBot～我会：①看图分析（配一个支持视觉的 API 后，点＋传图片）②拦下重复提问 ③本地清洗压缩文字文件 ④扫码传文件 ⑤用你自己的 API 陪你聊天并记住对话 ⑥导出 Markdown / PDF 并防止重复下载。点一下小机器人看看菜单吧！'
+        : 'I am BugBot~ I can: 1) analyze images (with a vision-capable API, tap + to upload) 2) block repeated questions 3) clean & compress text files locally 4) transfer files via QR 5) chat using your own API and remember conversations 6) export Markdown / PDF with duplicate protection. Tap the bot to see the menu!';
     } else {
       reply = LANG === 'zh'
         ? '这个我还不太懂呢～不过插入 API 后我就能认真回答啦。点「插入 API」填一下，或者问我「你能做什么？」'
@@ -990,7 +1268,8 @@ function registerIpc() {
       title: LANG === 'en' ? 'Attach a file' : '选择要分析的文件',
       properties: ['openFile'],
       filters: [
-        { name: 'Documents', extensions: ['pdf', 'doc', 'docx', 'rtf', 'txt', 'md', 'markdown', 'json', 'csv', 'log', 'html', 'htm', 'xml', 'yaml', 'yml'] },
+        { name: 'Documents & Images', extensions: ['pdf', 'doc', 'docx', 'rtf', 'txt', 'md', 'markdown', 'json', 'csv', 'log', 'html', 'htm', 'xml', 'yaml', 'yml', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif'] },
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif'] },
         { name: 'PDF', extensions: ['pdf'] },
         { name: 'Word', extensions: ['doc', 'docx', 'rtf'] },
         { name: 'Text', extensions: ['txt', 'md', 'markdown', 'json', 'csv', 'log', 'html', 'htm', 'xml', 'yaml', 'yml'] },
@@ -1006,6 +1285,36 @@ function registerIpc() {
         resolve(err ? null : stdout);
       });
     });
+    // 图片：读成 base64 data URL 交给云端视觉模型，不落盘、不改动源文件。
+    // 单张上限 12MB，避免请求体过大把内存/带宽吃满。
+    const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif'];
+    if (IMAGE_EXTS.includes(ext)) {
+      try {
+        const stat = fs.statSync(file);
+        if (stat.size > 12 * 1024 * 1024) {
+          return { name, error: '图片太大（超过 12MB），请先压缩后再发给我。' };
+        }
+        const mimeMap = {
+          png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+          webp: 'image/webp', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif'
+        };
+        // HEIC/HEIF 用系统 sips 转成 JPEG——多数 OpenAI 兼容视觉接口不收 HEIC
+        let readPath = file;
+        let mime = mimeMap[ext] || 'image/jpeg';
+        if (ext === 'heic' || ext === 'heif') {
+          const jpgPath = path.join(TMP_DIR, 'heic-' + Date.now() + '.jpg');
+          const ok = await run('/usr/bin/sips', ['-s', 'format', 'jpeg', file, '--out', jpgPath]);
+          if (!ok || !fs.existsSync(jpgPath)) return { name, error: 'HEIC 图片转换失败，请另存为 JPEG 后再试。' };
+          readPath = jpgPath;
+          mime = 'image/jpeg';
+        }
+        const dataUrl = 'data:' + mime + ';base64,' + fs.readFileSync(readPath).toString('base64');
+        events.record('attach_image', { name, ext, bytes: stat.size });
+        return { name, ext, isImage: true, dataUrl };
+      } catch (err) {
+        return { name, error: '读取图片失败：' + (err && err.message ? err.message : String(err)) };
+      }
+    }
     let content = null;
     try {
       if (ext === 'pdf') {
@@ -1126,6 +1435,18 @@ if (!gotLock) {
         try { r = await outlookWebClient.login(300000); }
         catch (e) { r = { ok: false, error: String(e && e.message ? e.message : e) }; }
         try { fs.writeFileSync('/tmp/bugbot-auth-result.json', JSON.stringify(r, null, 2)); } catch (_) {}
+      })();
+    }
+    // 隐藏诊断入口：/tmp/bugbot-learning-auth.flag 打开 Learning Mall 登录窗，
+    // 由用户本人手动完成 SSO/滑块；BugBot 不接收、不保存密码，只复用会话。
+    const LEARN_AUTH_FLAG = '/tmp/bugbot-learning-auth.flag';
+    if (fs.existsSync(LEARN_AUTH_FLAG)) {
+      try { fs.unlinkSync(LEARN_AUTH_FLAG); } catch (_) {}
+      (async () => {
+        let r;
+        try { r = await learningClient.login(300000); }
+        catch (e) { r = { ok: false, error: String(e && e.message ? e.message : e) }; }
+        try { fs.writeFileSync('/tmp/bugbot-learning-auth-result.json', JSON.stringify(r, null, 2)); } catch (_) {}
       })();
     }
     // 隐藏诊断入口：放一个 AppleScript 路径到 /tmp/bugbot-diag-script.flag，

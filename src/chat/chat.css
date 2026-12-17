@@ -3,12 +3,11 @@ html, body { width: 100%; height: 100%; background: transparent; overflow: hidde
 body { -webkit-user-select: none; user-select: none; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
 
 .shell { width: 100%; height: 100%; padding: 0; }
+/* 圆角与阴影统一交给 macOS 原生窗口绘制：HTML 再画一层圆角白框会与原生边缘错位，
+   形成白角、双重阴影和缝隙。内容铺满原生窗口后边缘自然贴合、无毛刺。 */
 .window {
   width: 100%; height: 100%;
   background: #ffffff;
-  border: 1px solid #e3e8f0;
-  border-radius: 18px;
-  box-shadow: 0 18px 50px rgba(27,34,48,0.24);
   display: flex; flex-direction: column;
   overflow: hidden;
 }
@@ -59,6 +58,26 @@ body { -webkit-user-select: none; user-select: none; font-family: -apple-system,
 .msg { max-width: 86%; padding: 10px 14px; border-radius: 15px; font-size: 13px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
 .msg.bot { align-self: flex-start; background: #f6f8fc; color: #3d4654; border: 1px solid #eef1f6; border-bottom-left-radius: 5px; }
 .msg.user { align-self: flex-end; background: #2b3444; color: #fff; border-bottom-right-radius: 5px; }
+
+/* 机器人回复：Markdown 渲染（HTML 已在渲染前转义） */
+.msg.md { white-space: normal; }
+.msg.md > :first-child { margin-top: 0; }
+.msg.md > :last-child { margin-bottom: 0; }
+.msg.md p { margin: 0 0 8px; }
+.msg.md h1, .msg.md h2, .msg.md h3, .msg.md h4 { font-weight: 700; line-height: 1.4; margin: 10px 0 6px; color: #2b3344; }
+.msg.md h1 { font-size: 1.3em; } .msg.md h2 { font-size: 1.18em; } .msg.md h3 { font-size: 1.08em; } .msg.md h4 { font-size: 1em; }
+.msg.md strong { font-weight: 700; color: #2b3344; }
+.msg.md em { font-style: italic; }
+.msg.md del { color: #9aa3b4; }
+.msg.md ul, .msg.md ol { margin: 6px 0 8px; padding-left: 22px; }
+.msg.md li { margin: 3px 0; }
+.msg.md ul { list-style: disc; } .msg.md ol { list-style: decimal; }
+.msg.md blockquote { margin: 8px 0; padding: 4px 0 4px 10px; border-left: 3px solid #d7ddef; color: #6b7488; }
+.msg.md a { color: #5b6cff; text-decoration: underline; }
+.msg.md code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; background: #eceff7; color: #b23a6b; padding: 1px 5px; border-radius: 5px; }
+.msg.md pre { margin: 8px 0; padding: 10px 12px; background: #1f2430; border-radius: 9px; overflow-x: auto; }
+.msg.md pre code { background: transparent; color: #e6e9f2; padding: 0; font-size: 12px; }
+.msg.md hr { border: none; border-top: 1px solid #e3e8f0; margin: 10px 0; }
 
 /* 状态 */
 .status { height: 0; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 18px; font-size: 11px; color: #8b94a6; opacity: 0; transition: all 0.2s ease; }
